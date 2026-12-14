@@ -10,94 +10,70 @@ import java.io.File;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.HashSet;
+import java.awt.event.*;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
+import static client.ui.ChatTheme.*;
 
-/**
- * ChatRoomFrame: Màn hình giao diện chính chuẩn thiết kế Dribbble 3 cột.
- * Hỗ trợ Tạo nhóm mới, Xác thực mã nhóm (PIN), Phân tách tin nhắn theo nhóm và Chat riêng 1-1.
- */
+/** The three chat panes share one socket and one selected conversation. */
 public class ChatRoomFrame extends JFrame implements ChatEventListener {
-    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("hh:mm a");
-
     private final SocketClient socketClient;
-    private final String currentUsername;
-    private final String currentRole;
-
-    private String activeRoom = "Friends & Family";
-    private String activeGroupCreator = "admin";
-    private String privateChatTarget = null; // null = chat nhóm
-    private boolean isMuted = false;
-
-    // Trạng thái trả lời tin nhắn (Reply)
-    private String replyTargetSender = null;
-    private String replyTargetSnippet = null;
-    private JPanel replyPreviewBar;
-    private JLabel lblReplyPreview;
-
-    // Danh sách nhóm mà người dùng này đã mở khóa bằng mã
+    private final String currentUsername, currentRole;
+    private String activeRoom = Protocol.DEFAULT_GROUP;
+    private String activeGroupCreator = "";
+    private String privateChatTarget;
+    private boolean isMuted;
     private final Set<String> unlockedGroups = new HashSet<>();
-
-    // Bộ đếm tin nhắn chưa đọc cho từng nhóm (chữ thường để so khớp an toàn)
-    private final Map<String, Integer> unreadGroupCounts = new ConcurrentHashMap<>();
-
-    // Danh sách dữ liệu
     private List<User> onlineUsers = new ArrayList<>();
     private List<String[]> groupMembers = new ArrayList<>();
-    private final List<GroupItemPanel> groupPanels = new ArrayList<>();
-    private final JPanel groupsScrollContainer;
-
-    // UI Cột trái
-    private RoomCard favouritesCard;
-    private PillTextField txtSearchLeft;
-
-    // UI Cột giữa
-    private JLabel lblChatTitle;
-    private JLabel lblChatSubtitle;
-    private JPanel messagesContainer;
-    private JScrollPane scrollMessages;
-    private JTextField txtChatInput;
-    private PillButton btnSend;
-    private JButton btnAttach;
-
-    // UI Cột phải
-    private JLabel lblRightGroupTitle;
-    private JLabel lblRightMemberCount;
-    private JPanel membersListContainer;
-    private JPanel leaderControlsPanel;
+    private final Map<String, List<MessagePacket>> directMessages = new HashMap<>();
+    private final Map<String, String> pins = new HashMap<>();
+    private final Map<String, String> drafts = new HashMap<>();
+    private final Set<String> quietChats = new HashSet<>();
+    private final ConversationList conversations;
+    private final ChatTranscript transcript;
+    private final JPanel center = rounded(PANEL, 16, new BorderLayout());
+    private final JPanel details = rounded(PANEL, 16, new BorderLayout());
+    private final JPanel chatAvatar = panel(new GridBagLayout());
+    private final JPanel detailAvatar = panel(new GridBagLayout());
+    private final JLabel lblChatTitle = label("", Font.BOLD, 17, TEXT);
+    private final JLabel lblChatSubtitle = label("", Font.PLAIN, 13, MUTED);
+    private final JLabel detailName = label("", Font.BOLD, 18, TEXT);
+    private final JLabel detailStatus = label("", Font.PLAIN, 13, MUTED);
+    private final JPanel members = column();
+    private final JPanel leaderControls = column();
+    private final JLabel groupCreator = label("", Font.PLAIN, 13, MUTED);
+    private final JButton notifications = iconButton("bell", "Tắt thông báo", 21, TEXT, this::toggleNotifications);
+    private final JLabel notificationCaption = label("Tắt thông báo", Font.PLAIN, 12, TEXT);
+    private final JPanel pinBar = panel(new BorderLayout(12, 0));
+    private final JLabel pinSender = label("", Font.PLAIN, 12, MUTED);
+    private final JLabel pinContent = label("", Font.BOLD, 13, TEXT);
+    private final JPanel replyPreviewBar = panel(new BorderLayout(8, 0));
+    private final JLabel lblReplyPreview = label("", Font.PLAIN, 13, TEXT);
+    private String replyTargetSender, replyTargetSnippet;
+    private final JTextField txtChatInput = input("Tin nhắn");
+    private final JButton btnSend = iconButton("like", "Gửi lượt thích", 23, ACCENT, null);
+    private final JButton btnAttach = iconButton("photo", "Gửi ảnh JPG, PNG, GIF (tối đa 2 MB)", 22, ACCENT, this::sendFileAttachment);
+    private final JButton memberButton = iconButton("users", "Thành viên", 21, ACCENT, this::showMembers);
+    private final JButton infoButton = iconButton("info", "Thông tin đoạn chat", 22, ACCENT, this::toggleDetails);
+    private final JButton backButton = iconButton("back", "Quay lại danh sách", 21, TEXT, this::toggleDetails);
+    private JButton memberSection;
+    private JScrollPane detailScroll;
+    private Boolean showDetails;
 
     public ChatRoomFrame(SocketClient socketClient, String username, String role) {
-        super("Chat Room - " + username + " (" + role + ")");
+        super("Đoạn chat — " + username);
         this.socketClient = socketClient;
-        this.currentUsername = username;
-        this.currentRole = role;
-
-        // Mặc định mở khóa nhóm chính Friends & Family
-        unlockedGroups.add("Friends & Family");
-
-        // Đăng ký nhận sự kiện mạng từ Server
+        currentUsername = username;
+        currentRole = role;
+        unlockedGroups.add(Protocol.DEFAULT_GROUP);
+        conversations = new ConversationList(username, this::onSelectGroup, this::switchToPrivateChat,
+                this::showOptionsMenu, this::showAddGroupPopup);
+        transcript = new ChatTranscript(username, this::setReplyTarget, this::pinMessage);
+        initComponents();
+        refreshMembersUI();
         if (socketClient != null) {
             socketClient.setEventListener(this);
-        }
-
-        groupsScrollContainer = new JPanel();
-        groupsScrollContainer.setLayout(new BoxLayout(groupsScrollContainer, BoxLayout.Y_AXIS));
-        groupsScrollContainer.setOpaque(false);
-
-        initComponents();
-        setupEvents();
-
-        // Nạp danh sách & lịch sử nhóm mặc định khi vừa khởi động
-        if (socketClient != null) {
             socketClient.requestUserList();
             socketClient.requestGroupList();
             socketClient.requestHistory(activeRoom);
@@ -106,482 +82,395 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
     }
 
     private void initComponents() {
-        setSize(1280, 800);
-        setMinimumSize(new Dimension(1080, 660));
-        setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-
-        JPanel root = new JPanel(new BorderLayout(0, 0));
-        root.setBackground(UIUtils.BG_MAIN);
-
-        JPanel leftSidebar = createLeftSidebar();
-        JPanel centerChat = createCenterChatArea();
-        JPanel rightSidebar = createRightSidebar();
-
-        root.add(leftSidebar, BorderLayout.WEST);
-        root.add(centerChat, BorderLayout.CENTER);
-        root.add(rightSidebar, BorderLayout.EAST);
-
-        setContentPane(root);
-    }
-
-    // =========================================================================
-    // CỘT 1: SIDEBAR TRÁI (CHANNELS, FAVOURITES, GROUPS, PROFILE)
-    // =========================================================================
-    private JPanel createLeftSidebar() {
-        JPanel sidebar = new JPanel(new BorderLayout(0, 14));
-        sidebar.setPreferredSize(new Dimension(260, 0));
-        sidebar.setBackground(UIUtils.BG_SIDEBAR);
-        sidebar.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 0, 1, UIUtils.BORDER_LIGHT),
-                new EmptyBorder(16, 16, 16, 16)
-        ));
-
-        // 1. Profile & Add Button
-        JPanel profileHeader = new JPanel(new BorderLayout(10, 0));
-        profileHeader.setOpaque(false);
-
-        AvatarPanel userAvatar = new AvatarPanel(currentUsername, 42, true, true);
-        profileHeader.add(userAvatar, BorderLayout.WEST);
-
-        JPanel nameCol = new JPanel(new GridLayout(2, 1, 0, 2));
-        nameCol.setOpaque(false);
-        JLabel lblHello = new JLabel("ĐANG ĐĂNG NHẬP");
-        lblHello.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-        lblHello.setForeground(UIUtils.TEXT_MUTED);
-
-        JLabel lblName = new JLabel(currentUsername);
-        lblName.setFont(UIUtils.fontForText(currentUsername, Font.BOLD, 15));
-        lblName.setForeground(UIUtils.TEXT_DARK);
-
-        nameCol.add(lblHello);
-        nameCol.add(lblName);
-        profileHeader.add(nameCol, BorderLayout.CENTER);
-
-        PillButton btnAdd = new PillButton("+", PillButton.Style.CIRCULAR_ICON);
-        btnAdd.setToolTipText("Tạo nhóm mới hoặc tham gia bằng mã PIN");
-        btnAdd.addActionListener(e -> showAddGroupPopup(btnAdd));
-        profileHeader.add(btnAdd, BorderLayout.EAST);
-
-        // 2. Search Field
-        txtSearchLeft = new PillTextField("Search", "🔍");
-        txtSearchLeft.setPreferredSize(new Dimension(250, 36));
-        txtSearchLeft.addCaretListener(e -> filterSidebar());
-
-        JPanel topSection = new JPanel(new BorderLayout(0, 14));
-        topSection.setOpaque(false);
-        JLabel brand = new JLabel("CHAT ROOM");
-        brand.setFont(new Font("Segoe UI", Font.BOLD, 17));
-        brand.setForeground(UIUtils.PRIMARY_BLUE);
-        brand.setBorder(new EmptyBorder(2, 2, 0, 0));
-        JPanel profileAndSearch = new JPanel(new BorderLayout(0, 12));
-        profileAndSearch.setOpaque(false);
-        profileAndSearch.add(profileHeader, BorderLayout.NORTH);
-        profileAndSearch.add(txtSearchLeft, BorderLayout.SOUTH);
-        topSection.add(brand, BorderLayout.NORTH);
-        topSection.add(profileAndSearch, BorderLayout.CENTER);
-        sidebar.add(topSection, BorderLayout.NORTH);
-
-        // 3. Scrollable List: Favourites & Groups
-        JPanel scrollContent = new JPanel();
-        scrollContent.setLayout(new BoxLayout(scrollContent, BoxLayout.Y_AXIS));
-        scrollContent.setOpaque(false);
-
-        // Mục Favourites
-        JLabel lblFav = new JLabel("PHÒNG CHAT");
-        lblFav.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        lblFav.setForeground(UIUtils.TEXT_SECONDARY);
-        lblFav.setAlignmentX(Component.LEFT_ALIGNMENT);
-        scrollContent.add(lblFav);
-        scrollContent.add(Box.createVerticalStrut(8));
-
-        favouritesCard = new RoomCard("Friends & Family", "Phòng mặc định", 1, 0, () -> onSelectGroup("Friends & Family"));
-        favouritesCard.setSelected(true);
-        favouritesCard.setAlignmentX(Component.LEFT_ALIGNMENT);
-        scrollContent.add(favouritesCard);
-        scrollContent.add(Box.createVerticalStrut(16));
-
-        // Mục Groups
-        JLabel lblGroups = new JLabel("NHÓM CỦA BẠN");
-        lblGroups.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        lblGroups.setForeground(UIUtils.TEXT_SECONDARY);
-        lblGroups.setAlignmentX(Component.LEFT_ALIGNMENT);
-        scrollContent.add(lblGroups);
-        scrollContent.add(Box.createVerticalStrut(8));
-
-        scrollContent.add(groupsScrollContainer);
-
-        JScrollPane sidebarScroll = new JScrollPane(scrollContent);
-        sidebarScroll.setOpaque(false);
-        sidebarScroll.getViewport().setOpaque(false);
-        sidebarScroll.setBorder(BorderFactory.createEmptyBorder());
-        sidebarScroll.getVerticalScrollBar().setUI(new ModernScrollBarUI());
-        sidebarScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-
-        sidebar.add(sidebarScroll, BorderLayout.CENTER);
-        return sidebar;
-    }
-
-    // =========================================================================
-    // CỘT 2: KHUNG CHAT TRUNG TÂM (CHAT MESSAGES & PILL INPUT BAR)
-    // =========================================================================
-    private JPanel createCenterChatArea() {
-        JPanel center = new JPanel(new BorderLayout(0, 0));
-        center.setBackground(Color.WHITE);
-
-        // 1. Header Bar
-        JPanel chatHeader = new JPanel(new BorderLayout(10, 0));
-        chatHeader.setBackground(Color.WHITE);
-        chatHeader.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, UIUtils.BORDER_LIGHT),
-                new EmptyBorder(14, 20, 14, 20)
-        ));
-
-        JPanel titleCol = new JPanel(new GridLayout(2, 1, 0, 2));
-        titleCol.setOpaque(false);
-
-        lblChatTitle = new JLabel("Friends & Family");
-        lblChatTitle.setFont(new Font("Segoe UI", Font.BOLD, 18));
-        lblChatTitle.setForeground(UIUtils.TEXT_DARK);
-
-        lblChatSubtitle = new JLabel("1 người đang hoạt động");
-        lblChatSubtitle.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-        lblChatSubtitle.setForeground(UIUtils.ONLINE_GREEN);
-
-        titleCol.add(lblChatTitle);
-        titleCol.add(lblChatSubtitle);
-        chatHeader.add(titleCol, BorderLayout.WEST);
-
-        JPanel headerRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        headerRight.setOpaque(false);
-
-        PillButton btnCreateGroupQuick = new PillButton("+ Tạo nhóm", PillButton.Style.SECONDARY);
-        btnCreateGroupQuick.setPreferredSize(new Dimension(100, 34));
-        btnCreateGroupQuick.addActionListener(e -> new CreateGroupDialog(this, socketClient).setVisible(true));
-        headerRight.add(btnCreateGroupQuick);
-
-        PillButton btnJoinGroupQuick = new PillButton("Tham gia", PillButton.Style.PRIMARY);
-        btnJoinGroupQuick.setPreferredSize(new Dimension(100, 34));
-        btnJoinGroupQuick.addActionListener(e -> new JoinGroupDialog(this, socketClient, "").setVisible(true));
-        headerRight.add(btnJoinGroupQuick);
-
-        chatHeader.add(headerRight, BorderLayout.EAST);
-        center.add(chatHeader, BorderLayout.NORTH);
-
-        // 2. Khung bong bóng tin nhắn
-        messagesContainer = new JPanel();
-        messagesContainer.setLayout(new BoxLayout(messagesContainer, BoxLayout.Y_AXIS));
-        messagesContainer.setBackground(UIUtils.BG_MAIN);
-        messagesContainer.setBorder(new EmptyBorder(20, 16, 20, 16));
-
-        scrollMessages = new JScrollPane(messagesContainer);
-        scrollMessages.setBackground(UIUtils.BG_MAIN);
-        scrollMessages.getViewport().setBackground(UIUtils.BG_MAIN);
-        scrollMessages.setBorder(BorderFactory.createEmptyBorder());
-        scrollMessages.getVerticalScrollBar().setUI(new ModernScrollBarUI());
-        scrollMessages.getVerticalScrollBar().setUnitIncrement(16);
-        scrollMessages.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-
-        center.add(scrollMessages, BorderLayout.CENTER);
-
-        // 3. Thanh trả lời tin nhắn (Reply Preview) + Thanh nhập liệu Pill
-        JPanel bottomWrap = new JPanel(new BorderLayout(0, 6));
-        bottomWrap.setBackground(Color.WHITE);
-        bottomWrap.setBorder(new EmptyBorder(10, 24, 18, 24));
-
-        replyPreviewBar = new JPanel(new BorderLayout(8, 0));
-        replyPreviewBar.setBackground(new Color(239, 246, 255));
-        replyPreviewBar.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 3, 0, 0, UIUtils.PRIMARY_BLUE),
-                new EmptyBorder(6, 10, 6, 10)
-        ));
-        lblReplyPreview = new JLabel("↩ Đang trả lời...");
-        lblReplyPreview.setFont(UIUtils.emojiFont(Font.PLAIN, 12));
-        lblReplyPreview.setForeground(UIUtils.TEXT_DARK);
-        JButton btnCancelReply = new JButton("✕");
-        btnCancelReply.setFont(UIUtils.fontForText(btnCancelReply.getText(), Font.BOLD, 12));
-        btnCancelReply.setForeground(UIUtils.TEXT_MUTED);
-        btnCancelReply.setContentAreaFilled(false);
-        btnCancelReply.setBorder(null);
-        btnCancelReply.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btnCancelReply.addActionListener(e -> clearReplyState());
-        replyPreviewBar.add(lblReplyPreview, BorderLayout.CENTER);
-        replyPreviewBar.add(btnCancelReply, BorderLayout.EAST);
-        replyPreviewBar.setVisible(false);
-        bottomWrap.add(replyPreviewBar, BorderLayout.NORTH);
-
-        JPanel pillInputBox = new JPanel(new BorderLayout(8, 0)) {
-            @Override
-            protected void paintComponent(Graphics g) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                UIUtils.enableAntialiasing(g2);
-                int arc = getHeight();
-                g2.setColor(new Color(248, 249, 251));
-                g2.fillRoundRect(0, 0, getWidth(), getHeight(), arc, arc);
-                g2.setColor(UIUtils.BORDER_LIGHT);
-                g2.setStroke(new BasicStroke(1f));
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
-                g2.dispose();
-                super.paintComponent(g);
+        addWindowListener(new WindowAdapter() {
+            @Override public void windowClosing(WindowEvent event) { doLogout(); }
+            @Override public void windowOpened(WindowEvent event) { txtChatInput.requestFocusInWindow(); }
+        });
+        JPanel root = new JPanel(new BorderLayout(14, 0)) {
+            private int lastWidth;
+            @Override public void doLayout() {
+                if (lastWidth != getWidth()) {
+                    lastWidth = getWidth();
+                    arrangePanes();
+                }
+                super.doLayout();
             }
         };
-        pillInputBox.setOpaque(false);
-        pillInputBox.setPreferredSize(new Dimension(0, 48));
-        pillInputBox.setBorder(new EmptyBorder(4, 14, 4, 6));
-
-        btnAttach = new JButton("📷");
-        btnAttach.setFont(UIUtils.emojiFont(Font.PLAIN, 15));
-        btnAttach.setBorder(null);
-        btnAttach.setContentAreaFilled(false);
-        btnAttach.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btnAttach.setToolTipText("Gửi ảnh JPG, PNG, GIF (tối đa 2 MB)");
-        btnAttach.addActionListener(e -> sendFileAttachment());
-
-        txtChatInput = new JTextField();
-        txtChatInput.setOpaque(false);
-        txtChatInput.setBorder(null);
-        txtChatInput.setFont(UIUtils.emojiFont(Font.PLAIN, 14));
-        txtChatInput.setForeground(UIUtils.TEXT_DARK);
-        txtChatInput.setCaretColor(UIUtils.PRIMARY_BLUE);
-        txtChatInput.putClientProperty("JTextField.placeholderText", "Viết tin nhắn...");
-
-        JPanel inputActionsRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
-        inputActionsRight.setOpaque(false);
-
-        JButton btnEmoji = new JButton("😊");
-        btnEmoji.setFont(UIUtils.emojiFont(Font.PLAIN, 15));
-        btnEmoji.setBorder(null);
-        btnEmoji.setContentAreaFilled(false);
-        btnEmoji.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btnEmoji.addActionListener(e -> showEmojiPicker());
-
-        btnSend = new PillButton("Gửi", PillButton.Style.PRIMARY);
-        btnSend.setPreferredSize(new Dimension(72, 38));
-
-        inputActionsRight.add(btnEmoji);
-        inputActionsRight.add(btnSend);
-
-        pillInputBox.add(btnAttach, BorderLayout.WEST);
-        pillInputBox.add(txtChatInput, BorderLayout.CENTER);
-        pillInputBox.add(inputActionsRight, BorderLayout.EAST);
-
-        bottomWrap.add(pillInputBox, BorderLayout.CENTER);
-        center.add(bottomWrap, BorderLayout.SOUTH);
-
-        return center;
+        root.setBackground(BACKDROP);
+        root.setBorder(new EmptyBorder(0, 0, 0, 12));
+        root.add(conversations, BorderLayout.WEST);
+        center.add(createHeader(), BorderLayout.NORTH);
+        center.add(transcript);
+        center.add(createComposer(), BorderLayout.SOUTH);
+        root.add(withGutter(center));
+        createDetails();
+        JPanel right = withGutter(details);
+        root.add(right, BorderLayout.EAST);
+        setContentPane(root);
+        setMinimumSize(new Dimension(760, 530));
+        Rectangle desktop = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        setSize(Math.min(1440, desktop.width), Math.min(860, desktop.height));
+        setLocationRelativeTo(null);
+        arrangePanes();
+        getRootPane().registerKeyboardAction(e -> searchMessages(), KeyStroke.getKeyStroke("control F"), JComponent.WHEN_IN_FOCUSED_WINDOW);
     }
 
-    // =========================================================================
-    // CỘT 3: SIDEBAR PHẢI (GROUP INFO & MEMBERS LIST)
-    // =========================================================================
-    private JPanel createRightSidebar() {
-        JPanel right = new JPanel(new BorderLayout(0, 12));
-        right.setPreferredSize(new Dimension(250, 0));
-        right.setBackground(Color.WHITE);
-        right.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 1, 0, 0, UIUtils.BORDER_LIGHT),
-                new EmptyBorder(16, 16, 16, 16)
-        ));
-
-        // Top Info
-        JPanel topInfo = new JPanel(new BorderLayout(0, 6));
-        topInfo.setOpaque(false);
-
-        JPanel infoTitleRow = new JPanel(new BorderLayout());
-        infoTitleRow.setOpaque(false);
-        JLabel lblGInfo = new JLabel("THÔNG TIN PHÒNG");
-        lblGInfo.setFont(new Font("Segoe UI", Font.BOLD, 12));
-        lblGInfo.setForeground(UIUtils.TEXT_MUTED);
-
-        JButton btnMore = new JButton("•••");
-        btnMore.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        btnMore.setBorder(null);
-        btnMore.setContentAreaFilled(false);
-        btnMore.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btnMore.addActionListener(e -> showOptionsMenu(btnMore));
-
-        infoTitleRow.add(lblGInfo, BorderLayout.WEST);
-        infoTitleRow.add(btnMore, BorderLayout.EAST);
-        topInfo.add(infoTitleRow, BorderLayout.NORTH);
-
-        lblRightGroupTitle = new JLabel("Friends & Family");
-        lblRightGroupTitle.setFont(new Font("Segoe UI", Font.BOLD, 17));
-        lblRightGroupTitle.setForeground(UIUtils.TEXT_DARK);
-        topInfo.add(lblRightGroupTitle, BorderLayout.CENTER);
-
-        JPanel metaCol = new JPanel(new GridLayout(2, 1, 0, 4));
-        metaCol.setOpaque(false);
-        JLabel lblDetails = new JLabel("Phòng trò chuyện");
-        lblDetails.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-        lblDetails.setForeground(UIUtils.TEXT_SECONDARY);
-
-        JLabel lblDate = new JLabel("Thành viên và trạng thái trực tuyến");
-        lblDate.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-        lblDate.setForeground(UIUtils.TEXT_MUTED);
-
-        metaCol.add(lblDetails);
-        metaCol.add(lblDate);
-        topInfo.add(metaCol, BorderLayout.SOUTH);
-
-        PillTextField txtSearchInChat = new PillTextField("Tìm trong cuộc trò chuyện", "🔍");
-        txtSearchInChat.setPreferredSize(new Dimension(230, 34));
-
-        JPanel topSection = new JPanel(new BorderLayout(0, 12));
-        topSection.setOpaque(false);
-        topSection.add(topInfo, BorderLayout.NORTH);
-        topSection.add(txtSearchInChat, BorderLayout.SOUTH);
-        right.add(topSection, BorderLayout.NORTH);
-
-        // Danh sách Members
-        JPanel membersSection = new JPanel(new BorderLayout(0, 8));
-        membersSection.setOpaque(false);
-
-        JPanel memberHeaderRow = new JPanel(new BorderLayout());
-        memberHeaderRow.setOpaque(false);
-
-        lblRightMemberCount = new JLabel("Thành viên");
-        lblRightMemberCount.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        lblRightMemberCount.setForeground(UIUtils.TEXT_DARK);
-
-        JLabel lblChevron = new JLabel("∨");
-        lblChevron.setFont(UIUtils.fontForText(lblChevron.getText(), Font.BOLD, 11));
-        lblChevron.setForeground(UIUtils.TEXT_MUTED);
-
-        memberHeaderRow.add(lblRightMemberCount, BorderLayout.WEST);
-        memberHeaderRow.add(lblChevron, BorderLayout.EAST);
-        membersSection.add(memberHeaderRow, BorderLayout.NORTH);
-
-        membersListContainer = new JPanel();
-        membersListContainer.setLayout(new BoxLayout(membersListContainer, BoxLayout.Y_AXIS));
-        membersListContainer.setOpaque(false);
-
-        JScrollPane scrollMembers = new JScrollPane(membersListContainer);
-        scrollMembers.setOpaque(false);
-        scrollMembers.getViewport().setOpaque(false);
-        scrollMembers.setBorder(BorderFactory.createEmptyBorder());
-        scrollMembers.getVerticalScrollBar().setUI(new ModernScrollBarUI());
-        scrollMembers.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-
-        membersSection.add(scrollMembers, BorderLayout.CENTER);
-        right.add(membersSection, BorderLayout.CENTER);
-
-        // Thanh đặc quyền Trưởng nhóm ở đáy sidebar phải
-        leaderControlsPanel = new JPanel(new GridLayout(3, 1, 0, 6));
-        leaderControlsPanel.setOpaque(false);
-        String leaderTitle = "👑 Đặc Quyền Trưởng Nhóm";
-        javax.swing.border.TitledBorder leaderBorder = BorderFactory.createTitledBorder(leaderTitle);
-        leaderBorder.setTitleFont(UIUtils.fontForText(leaderTitle, Font.BOLD, 12));
-        leaderControlsPanel.setBorder(leaderBorder);
-
-        PillButton btnChangePin = new PillButton("🔑 Đổi Mã PIN Nhóm", PillButton.Style.SECONDARY);
-        btnChangePin.addActionListener(e -> {
-            String newPin = JOptionPane.showInputDialog(this, "Nhập mã PIN mới cho nhóm [" + activeRoom + "]:", "Đổi Mã Nhóm", JOptionPane.QUESTION_MESSAGE);
-            if (newPin != null && !newPin.trim().isEmpty()) {
-                socketClient.sendGroupCommand(Protocol.GACT_SET_CODE, activeRoom, newPin.trim());
-            }
-        });
-
-        PillButton btnClearGrpHist = new PillButton("🧹 Xóa Lịch Sử Nhóm", PillButton.Style.SECONDARY);
-        btnClearGrpHist.addActionListener(e -> {
-            int cf = JOptionPane.showConfirmDialog(this, "Xóa toàn bộ tin nhắn trong nhóm [" + activeRoom + "]?", "Xác nhận", JOptionPane.YES_NO_OPTION);
-            if (cf == JOptionPane.YES_OPTION) {
-                socketClient.sendGroupCommand(Protocol.GACT_CLEAR_HISTORY, activeRoom, "");
-                messagesContainer.removeAll();
-                messagesContainer.revalidate();
-                messagesContainer.repaint();
-            }
-        });
-
-        PillButton btnDeleteGrp = new PillButton("🗑️ Giải Tán Nhóm", PillButton.Style.DANGER);
-        btnDeleteGrp.addActionListener(e -> {
-            if (Protocol.DEFAULT_GROUP.equalsIgnoreCase(activeRoom)) {
-                JOptionPane.showMessageDialog(this, "Không thể xóa phòng mặc định!", "Thông báo", JOptionPane.INFORMATION_MESSAGE);
-                return;
-            }
-            int cf = JOptionPane.showConfirmDialog(this, "Bạn chắc chắn muốn giải tán vĩnh viễn nhóm [" + activeRoom + "]?", "Giải Tán Nhóm", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-            if (cf == JOptionPane.YES_OPTION) {
-                socketClient.sendGroupCommand(Protocol.GACT_DELETE, activeRoom, "");
-            }
-        });
-
-        leaderControlsPanel.add(btnChangePin);
-        leaderControlsPanel.add(btnClearGrpHist);
-        leaderControlsPanel.add(btnDeleteGrp);
-        leaderControlsPanel.setVisible(false);
-        right.add(leaderControlsPanel, BorderLayout.SOUTH);
-
-        return right;
+    private JPanel withGutter(JPanel child) {
+        JPanel wrap = panel(new BorderLayout());
+        wrap.setBorder(new EmptyBorder(12, 0, 12, 0));
+        wrap.add(child);
+        return wrap;
     }
 
-    private void setupEvents() {
-        btnSend.addActionListener(e -> performSendMessage());
+    private void arrangePanes() {
+        int w = getContentPane().getWidth();
+        if (w == 0) w = getWidth();
+        boolean open = showDetails == null ? w >= 1050 : showDetails;
+        boolean compact = open && w < 1000;
+        conversations.setVisible(!compact);
+        conversations.setPreferredSize(new Dimension(Math.max(272, Math.min(430, w * 23 / 100)), 1));
+        Container right = details.getParent();
+        right.setPreferredSize(new Dimension(Math.max(282, Math.min(455, w * 24 / 100)), 1));
+        right.setVisible(open);
+        backButton.setVisible(compact);
+        infoButton.setBackground(open ? ACTIVE : CLEAR);
+        getContentPane().revalidate();
+        getContentPane().repaint();
+    }
+
+    private void toggleDetails() {
+        showDetails = !details.getParent().isVisible();
+        arrangePanes();
+    }
+
+    private JPanel createHeader() {
+        JPanel stack = panel(new BorderLayout());
+        JPanel header = panel(new BorderLayout(10, 0));
+        header.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, DIVIDER),
+                new EmptyBorder(11, 15, 11, 12)));
+        JPanel left = panel(new BorderLayout(5, 0));
+        left.add(backButton, BorderLayout.WEST);
+        left.add(chatAvatar);
+        header.add(left, BorderLayout.WEST);
+        JPanel title = panel(new GridLayout(2, 1));
+        title.add(lblChatTitle);
+        title.add(lblChatSubtitle);
+        header.add(title);
+        JPanel buttons = panel(new FlowLayout(FlowLayout.RIGHT, 4, 3));
+        buttons.add(iconButton("search", "Tìm trong đoạn chat (Ctrl+F)", 21, ACCENT, this::searchMessages));
+        buttons.add(memberButton);
+        buttons.add(infoButton);
+        header.add(buttons, BorderLayout.EAST);
+        stack.add(header, BorderLayout.NORTH);
+        pinBar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, DIVIDER),
+                new EmptyBorder(6, 16, 6, 12)));
+        pinBar.add(new JLabel(ChatIcon.icon("pin", 21, MUTED)), BorderLayout.WEST);
+        JPanel content = panel(new GridLayout(2, 1));
+        content.add(pinSender);
+        content.add(pinContent);
+        pinBar.add(content);
+        pinBar.add(iconButton("close", "Bỏ ghim", 17, MUTED, () -> pinMessage(null)), BorderLayout.EAST);
+        pinBar.setVisible(false);
+        stack.add(pinBar);
+        return stack;
+    }
+
+    private JPanel createComposer() {
+        JPanel bottom = panel(new BorderLayout(0, 8));
+        bottom.setBorder(new EmptyBorder(10, 8, 12, 10));
+        replyPreviewBar.setBorder(new EmptyBorder(0, 10, 0, 2));
+        replyPreviewBar.add(new JLabel(ChatIcon.icon("reply", 18, LIGHT_BLUE)), BorderLayout.WEST);
+        replyPreviewBar.add(lblReplyPreview);
+        replyPreviewBar.add(iconButton("close", "Hủy trả lời", 18, MUTED, this::clearReplyState), BorderLayout.EAST);
+        replyPreviewBar.setVisible(false);
+        bottom.add(replyPreviewBar, BorderLayout.NORTH);
+        JPanel line = panel(new BorderLayout(6, 0));
+        JPanel actions = panel(new GridLayout(1, 0, 0, 0));
+        JButton plus = iconButton("plus", "Thêm vào đoạn chat", 22, ACCENT, null);
+        plus.addActionListener(e -> {
+            JPopupMenu menu = popup();
+            menuItem(menu, "Gửi ảnh", "photo", this::sendFileAttachment);
+            menuItem(menu, "Nhãn dán", "sticker", () -> showPicker(0));
+            menuItem(menu, "Cảm xúc nhanh", "smile", () -> showPicker(2));
+            menu.show(plus, 0, -menu.getPreferredSize().height - 6);
+        });
+        actions.add(plus);
+        actions.add(btnAttach);
+        actions.add(iconButton("sticker", "Nhãn dán", 22, ACCENT, () -> showPicker(0)));
+        actions.add(iconButton("gif", "Ảnh GIF", 23, ACCENT, () -> showPicker(3)));
+        line.add(actions, BorderLayout.WEST);
+        JPanel pill = rounded(new Color(0x343537), 40, new BorderLayout(4, 0));
+        pill.setPreferredSize(new Dimension(100, 40));
+        pill.setBorder(new EmptyBorder(0, 14, 0, 3));
+        pill.add(txtChatInput);
+        pill.add(iconButton("smile", "Biểu tượng cảm xúc", 22, ACCENT, () -> showPicker(1)), BorderLayout.EAST);
+        line.add(pill);
+        line.add(btnSend, BorderLayout.EAST);
+        bottom.add(line);
+        onEdit(txtChatInput, () -> {
+            boolean blank = txtChatInput.getText().isBlank();
+            setIcon(btnSend, blank ? "like" : "send", blank ? "Gửi lượt thích" : "Gửi tin nhắn", 23, ACCENT);
+        });
+        btnSend.addActionListener(e -> {
+            if (txtChatInput.getText().isBlank()) sendFormattedContent("👍");
+            else performSendMessage();
+        });
         txtChatInput.addActionListener(e -> performSendMessage());
+        txtChatInput.registerKeyboardAction(e -> clearReplyState(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_FOCUSED);
+        return bottom;
+    }
 
-        addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowClosing(WindowEvent e) {
-                doLogout();
-            }
+    private void searchMessages() { transcript.showSearch(ChatTranscript.Filter.ALL); }
+
+    private void showPicker(int tab) {
+        JPopupMenu picker = ChatPicker.create(txtChatInput, this::sendFormattedContent, tab);
+        Dimension size = picker.getPreferredSize();
+        picker.show(btnSend, btnSend.getWidth() - size.width, -size.height - 6);
+    }
+
+    private void createDetails() {
+        JPanel body = panel(new BorderLayout(0, 20));
+        body.setBorder(new EmptyBorder(20, 10, 14, 10));
+        JPanel profile = panel(new BorderLayout(0, 9));
+        profile.add(detailAvatar, BorderLayout.NORTH);
+        JPanel description = panel(new BorderLayout(0, 3));
+        detailName.setHorizontalAlignment(SwingConstants.CENTER);
+        detailStatus.setHorizontalAlignment(SwingConstants.CENTER);
+        description.add(detailName, BorderLayout.NORTH);
+        description.add(detailStatus);
+        profile.add(description);
+        JPanel shortcuts = panel(new FlowLayout(FlowLayout.CENTER, 6, 0));
+        shortcuts.setBorder(new EmptyBorder(9, 0, 6, 0));
+        shortcuts.add(shortcut(notifications, notificationCaption));
+        shortcuts.add(shortcut(iconButton("search", "Tìm kiếm", 21, TEXT, this::searchMessages),
+                label("Tìm kiếm", Font.PLAIN, 12, TEXT)));
+        profile.add(shortcuts, BorderLayout.SOUTH);
+        body.add(profile, BorderLayout.NORTH);
+        JPanel sections = column();
+        JPanel info = column();
+        groupCreator.setBorder(new EmptyBorder(6, 12, 9, 6));
+        groupCreator.setAlignmentX(Component.LEFT_ALIGNMENT);
+        info.add(groupCreator);
+        info.add(rowButton("Tìm trong đoạn chat", "search", this::searchMessages));
+        addSection(sections, "Thông tin về đoạn chat", info);
+        JPanel customize = column();
+        customize.add(rowButton("Tạo nhóm mới", "users", this::createGroup));
+        customize.add(rowButton("Tham gia bằng mã", "join", this::joinGroup));
+        leaderControls.add(rowButton("Đổi mã PIN nhóm", "key", this::changePin));
+        leaderControls.add(rowButton("Xóa lịch sử nhóm", "trash", this::clearGroup));
+        JButton remove = rowButton("Giải tán nhóm", "trash", this::deleteGroup);
+        remove.setForeground(DANGER);
+        leaderControls.add(remove);
+        leaderControls.setAlignmentX(Component.LEFT_ALIGNMENT);
+        customize.add(leaderControls);
+        addSection(sections, "Tùy chỉnh đoạn chat", customize);
+        memberSection = addSection(sections, "Thành viên trong đoạn chat", members);
+        JPanel media = column();
+        media.add(rowButton("Ảnh và nhãn dán", "photo", () -> transcript.showSearch(ChatTranscript.Filter.PHOTOS)));
+        media.add(rowButton("Liên kết", "link", () -> transcript.showSearch(ChatTranscript.Filter.LINKS)));
+        addSection(sections, "Ảnh, nhãn dán và liên kết", media);
+        JPanel privacy = column();
+        privacy.add(rowButton("Đổi mật khẩu", "key", this::changePassword));
+        privacy.add(rowButton("Đăng xuất", "logout", this::doLogout));
+        addSection(sections, "Tài khoản và quyền riêng tư", privacy);
+        body.add(sections);
+        JPanel content = panel(new BorderLayout());
+        content.add(body, BorderLayout.NORTH);
+        detailScroll = scroll(content);
+        details.add(detailScroll);
+    }
+
+    private JPanel shortcut(JButton button, JLabel caption) {
+        JPanel area = panel(new BorderLayout(0, 4));
+        area.setPreferredSize(new Dimension(94, 63));
+        JPanel circle = panel(new GridBagLayout());
+        button.setPreferredSize(new Dimension(39, 39));
+        button.setBackground(FIELD);
+        circle.add(button);
+        area.add(circle);
+        caption.setHorizontalAlignment(SwingConstants.CENTER);
+        area.add(caption, BorderLayout.SOUTH);
+        return area;
+    }
+
+    private JButton addSection(JPanel sections, String text, JPanel content) {
+        JButton heading = button("", null);
+        heading.getAccessibleContext().setAccessibleName(text);
+        heading.setBackground(CLEAR);
+        heading.setPreferredSize(new Dimension(100, 45));
+        heading.setMaximumSize(new Dimension(Integer.MAX_VALUE, 45));
+        heading.setAlignmentX(Component.LEFT_ALIGNMENT);
+        heading.setLayout(new BorderLayout(6, 0));
+        heading.add(label(text, Font.BOLD, 15, TEXT));
+        JLabel arrow = new JLabel(ChatIcon.icon("chevron-right", 16, TEXT));
+        heading.setBorder(new EmptyBorder(0, 9, 0, 8));
+        heading.add(arrow, BorderLayout.EAST);
+        content.setVisible(false);
+        content.setAlignmentX(Component.LEFT_ALIGNMENT);
+        heading.addActionListener(e -> {
+            content.setVisible(!content.isVisible());
+            arrow.setIcon(ChatIcon.icon(content.isVisible() ? "chevron-down" : "chevron-right", 16, TEXT));
+            sections.revalidate();
+            sections.repaint();
+        });
+        sections.add(heading);
+        sections.add(content);
+        return heading;
+    }
+
+    private void showMembers() {
+        if (!details.getParent().isVisible()) toggleDetails();
+        if (!members.isVisible()) memberSection.doClick(0);
+        SwingUtilities.invokeLater(() -> {
+            Rectangle r = SwingUtilities.convertRectangle(memberSection.getParent(), memberSection.getBounds(),
+                    detailScroll.getViewport().getView());
+            detailScroll.getVerticalScrollBar().setValue(r.y);
         });
     }
 
-    // =========================================================================
-    // XỬ LÝ CHỌN NHÓM & YÊU CẦU MÃ NHÓM (GROUP CODE VERIFICATION)
-    // =========================================================================
-    private void onSelectGroup(String groupName) {
-        // Kiểm tra xem đã mở khóa nhóm này bằng mã nhóm chưa
-        if (!unlockedGroups.contains(groupName)) {
-            // Mở hộp thoại yêu cầu nhập mã nhóm
-            JoinGroupDialog dlg = new JoinGroupDialog(this, socketClient, groupName);
-            dlg.setVisible(true);
+    private String key(String name, boolean direct) {
+        return (direct ? "dm/" : "group/") + name;
+    }
+
+    private String currentKey() {
+        return privateChatTarget == null ? key(activeRoom, false) : key(privateChatTarget, true);
+    }
+
+    private void toggleNotifications() {
+        if (!quietChats.add(currentKey())) quietChats.remove(currentKey());
+        updateNotificationButton();
+    }
+
+    private void updateNotificationButton() {
+        boolean muted = quietChats.contains(currentKey());
+        notificationCaption.setText(muted ? "Bật thông báo" : "Tắt thông báo");
+        setIcon(notifications, muted ? "bell-off" : "bell", (muted ? "Bật" : "Tắt")
+                + " huy hiệu tin mới trong phiên này", 21, muted ? LIGHT_BLUE : TEXT);
+    }
+
+    private void pinMessage(String preview) {
+        if (preview == null) pins.remove(currentKey());
+        else pins.put(currentKey(), preview);
+        updatePin();
+    }
+
+    private void updatePin() {
+        String pin = pins.get(currentKey());
+        pinBar.setVisible(pin != null);
+        if (pin == null) return;
+        String[] parts = pin.split("\n", 2);
+        pinSender.setText(parts[0]);
+        pinSender.setFont(UIUtils.fontForText(parts[0], Font.PLAIN, 12));
+        pinContent.setText(parts[1]);
+        pinContent.setToolTipText(parts[1]);
+        pinContent.setFont(UIUtils.fontForText(parts[1], Font.BOLD, 13));
+    }
+
+    private void refreshMembersUI() {
+        members.removeAll();
+        boolean direct = privateChatTarget != null;
+        String title = direct ? privateChatTarget : activeRoom;
+        int count = 0;
+        if (!direct && !groupMembers.isEmpty()) {
+            for (String[] entry : groupMembers) {
+                boolean online = "1".equals(entry[1]);
+                boolean muted = "1".equals(entry[2]);
+                if (online) count++;
+                User member = new User(entry[0], Protocol.ROLE_USER, muted ? Protocol.STATUS_MUTED : Protocol.STATUS_ACTIVE);
+                member.setOnline(online);
+                addMember(member, entry[0].equals(activeGroupCreator));
+            }
+        } else if (!direct && Protocol.DEFAULT_GROUP.equals(activeRoom)) {
+            for (User user : onlineUsers) addMember(user, user.getUsername().equals(activeGroupCreator));
+            count = onlineUsers.size();
+        }
+        boolean online = direct ? isOnline(title) : count > 0;
+        String status = direct ? (online ? "Đang hoạt động" : "Ngoại tuyến") : count + " người đang hoạt động";
+        lblChatTitle.setFont(UIUtils.fontForText(title, Font.BOLD, 17));
+        lblChatTitle.setText(title);
+        lblChatTitle.setToolTipText(title);
+        lblChatSubtitle.setText(direct || groupMembers.isEmpty() ? status : groupMembers.size() + " thành viên · " + count + " đang hoạt động");
+        detailName.setFont(UIUtils.fontForText(title, Font.BOLD, 18));
+        detailName.setText(title);
+        detailName.setToolTipText(title);
+        detailStatus.setText(status);
+        groupCreator.setText(direct ? "Tin nhắn riêng với " + title : activeGroupCreator.isEmpty() ? "Nhóm trò chuyện" : "Trưởng nhóm: " + activeGroupCreator);
+        groupCreator.setFont(UIUtils.fontForText(groupCreator.getText(), Font.PLAIN, 13));
+        memberButton.setVisible(!direct);
+        if (direct && members.isVisible()) memberSection.doClick(0);
+        memberSection.setVisible(!direct);
+        leaderControls.setVisible(!direct && isCurrentGroupLeader());
+        if (!direct) conversations.setGroupOnline(title, online);
+        setAvatar(chatAvatar, title, 42, direct, online);
+        setAvatar(detailAvatar, title, 84, direct, online);
+        updateNotificationButton();
+        details.revalidate();
+        details.repaint();
+    }
+
+    private void setAvatar(JPanel holder, String title, int size, boolean direct, boolean online) {
+        holder.removeAll();
+        holder.add(direct ? new AvatarPanel(title, size, online, true) : AvatarPanel.group(title, size, online));
+        holder.revalidate();
+        holder.repaint();
+    }
+
+    private void addMember(User user, boolean leader) {
+        boolean me = user.getUsername().equals(currentUsername);
+        MemberItemPanel row = new MemberItemPanel(user, me, leader, () -> showUserActionsPopup(user, user.isMuted()));
+        members.add(row);
+    }
+
+    private void onSelectGroup(String name) {
+        if (!unlockedGroups.contains(name)) {
+            new JoinGroupDialog(this, socketClient, name).setVisible(true);
             return;
         }
+        if (privateChatTarget == null && activeRoom.equals(name)) return;
+        saveDraft();
+        activeRoom = name;
+        activeGroupCreator = "";
+        groupMembers.clear();
+        privateChatTarget = null;
+        switchConversation(name, false);
+        if (socketClient != null) {
+            socketClient.requestHistory(name);
+            socketClient.requestGroupMembers(name);
+        }
+    }
 
-        // Đã mở khóa -> Chuyển phòng
-        this.activeRoom = groupName;
-        this.privateChatTarget = null;
+    private void switchToPrivateChat(String target) {
+        if (target.equalsIgnoreCase(currentUsername) || target.equals(privateChatTarget)) return;
+        saveDraft();
+        privateChatTarget = target;
+        switchConversation(target, true);
+        transcript.replace(directMessages.getOrDefault(target, Collections.emptyList()));
+    }
+
+    private void saveDraft() {
+        if (txtChatInput.getText().isEmpty()) drafts.remove(currentKey());
+        else drafts.put(currentKey(), txtChatInput.getText());
+    }
+
+    private void switchConversation(String name, boolean direct) {
         clearReplyState();
-
-        // Xóa thông báo tin nhắn chưa đọc của nhóm vừa chọn
-        unreadGroupCounts.put(groupName.toLowerCase(), 0);
-        if ("Friends & Family".equalsIgnoreCase(groupName)) {
-            if (favouritesCard != null) favouritesCard.setUnreadCount(0);
-        }
-
-        favouritesCard.setSelected("Friends & Family".equalsIgnoreCase(groupName));
-        for (GroupItemPanel g : groupPanels) {
-            boolean isThis = g.getGroupName().equalsIgnoreCase(groupName);
-            g.setSelected(isThis);
-            if (isThis) {
-                g.setBadgeCount(0);
-            }
-        }
-
-        lblChatTitle.setText(groupName);
-        lblChatTitle.setFont(UIUtils.fontForText(groupName, Font.BOLD, 18));
-        lblChatTitle.setForeground(UIUtils.TEXT_DARK);
-            lblChatSubtitle.setText(Math.max(1, onlineUsers.size()) + " người đang hoạt động");
-        lblRightGroupTitle.setText(groupName);
-        lblRightGroupTitle.setFont(UIUtils.fontForText(groupName, Font.BOLD, 17));
-
-        // Xóa tin nhắn cũ trên màn hình và yêu cầu Server nạp lịch sử + danh sách thành viên nhóm
-        messagesContainer.removeAll();
-        messagesContainer.revalidate();
-        messagesContainer.repaint();
-
-        socketClient.requestHistory(groupName);
-        socketClient.requestGroupMembers(groupName);
-        txtChatInput.requestFocus();
+        txtChatInput.setText(drafts.getOrDefault(currentKey(), ""));
+        transcript.clear();
+        conversations.select(name, direct);
+        updatePin();
+        refreshMembersUI();
+        txtChatInput.requestFocusInWindow();
     }
 
     private void setReplyTarget(String sender, String snippet) {
-        this.replyTargetSender = sender;
-        this.replyTargetSnippet = snippet != null ? snippet.replace("\n", " ").replace("|", "/") : "";
-        String shortSnip = UIUtils.shortPreview(replyTargetSnippet, 45);
-        lblReplyPreview.setText("<html><b>↩ Đang trả lời @" + UIUtils.escapeHtml(sender) + ":</b> "
-                + UIUtils.escapeHtml(shortSnip) + "</html>");
+        replyTargetSender = sender;
+        replyTargetSnippet = UIUtils.shortPreview(snippet, 90).replace("\n", " ").replace("|", "/");
+        String preview = "Đang trả lời " + sender + " · " + replyTargetSnippet;
+        lblReplyPreview.setText(preview);
+        lblReplyPreview.setFont(UIUtils.fontForText(preview, Font.PLAIN, 13));
         replyPreviewBar.setVisible(true);
-        txtChatInput.requestFocus();
+        txtChatInput.requestFocusInWindow();
     }
 
     private void clearReplyState() {
@@ -592,12 +481,28 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         }
     }
 
-    private void sendFormattedContent(String rawContent) {
+    private boolean isOnline(String username) {
+        return onlineUsers.stream().anyMatch(user -> username.equals(user.getUsername()));
+    }
+
+    private boolean canSend() {
         if (isMuted) {
             JOptionPane.showMessageDialog(this, "Bạn đang bị cấm chat bởi Admin!", "Thông báo", JOptionPane.WARNING_MESSAGE);
-            return;
+            return false;
         }
-        if (rawContent == null || rawContent.trim().isEmpty()) return;
+        if (socketClient == null || !socketClient.isConnected()) {
+            JOptionPane.showMessageDialog(this, "Đã mất kết nối với máy chủ.");
+            return false;
+        }
+        if (privateChatTarget != null && !isOnline(privateChatTarget)) {
+            JOptionPane.showMessageDialog(this, privateChatTarget + " đang ngoại tuyến. Hãy gửi lại khi người này online.");
+            return false;
+        }
+        return true;
+    }
+
+    private boolean sendFormattedContent(String rawContent) {
+        if (rawContent == null || rawContent.isBlank() || !canSend()) return false;
 
         String payloadContent = rawContent.trim();
         if (replyTargetSender != null) {
@@ -611,357 +516,138 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         } else {
             socketClient.sendGroupMessage(activeRoom, payloadContent);
         }
+        return true;
     }
 
     private void performSendMessage() {
         String text = txtChatInput.getText().trim();
         if (text.isEmpty()) return;
 
-        sendFormattedContent(text);
-        txtChatInput.setText("");
-        txtChatInput.requestFocus();
+        if (sendFormattedContent(text)) txtChatInput.setText("");
+        txtChatInput.requestFocusInWindow();
     }
 
-    private void addMessageBubble(String sender, String role, String time, String content, boolean isMine, boolean isPrivate, boolean isSystem) {
-        MessageBubblePanel bubble = new MessageBubblePanel(sender, role, time, content, isMine, isPrivate, isSystem,
-                isSystem ? null : (s, snip) -> setReplyTarget(s, snip));
-        bubble.setAlignmentX(Component.LEFT_ALIGNMENT);
-        messagesContainer.add(bubble);
-        messagesContainer.revalidate();
-        messagesContainer.repaint();
+    private void createGroup() { new CreateGroupDialog(this, socketClient).setVisible(true); }
+    private void joinGroup() { new JoinGroupDialog(this, socketClient, "").setVisible(true); }
+    private void changePassword() { new ChangePasswordDialog(this, socketClient).setVisible(true); }
 
-        SwingUtilities.invokeLater(() -> {
-            JScrollBar v = scrollMessages.getVerticalScrollBar();
-            v.setValue(v.getMaximum());
-        });
+    private void showAddGroupPopup(JButton source) {
+        JPopupMenu menu = popup();
+        menuItem(menu, "Tạo nhóm mới", "users", this::createGroup);
+        menuItem(menu, "Tham gia bằng mã", "join", this::joinGroup);
+        menuItem(menu, "Nhắn tin riêng", "compose", () -> showContacts(source));
+        menu.show(source, 0, source.getHeight() + 5);
     }
 
-    private void setUnicodeMenuFont(JMenuItem item) {
-        item.setFont(UIUtils.fontForText(item.getText(), item.getFont()));
-    }
-
-    private void showAddGroupPopup(Component source) {
-        JPopupMenu menu = new JPopupMenu();
-
-        JMenuItem itemCreate = new JMenuItem("✨ Tạo Phòng / Nhóm Mới (Đặt Mã Nhóm)");
-        itemCreate.setFont(UIUtils.fontForText(itemCreate.getText(), Font.BOLD, 12));
-        itemCreate.addActionListener(e -> new CreateGroupDialog(this, socketClient).setVisible(true));
-        menu.add(itemCreate);
-
-        JMenuItem itemJoin = new JMenuItem("🔑 Tham Gia Nhóm Bằng Mã");
-        itemJoin.setFont(UIUtils.fontForText(itemJoin.getText(), itemJoin.getFont()));
-        itemJoin.addActionListener(e -> new JoinGroupDialog(this, socketClient, "").setVisible(true));
-        menu.add(itemJoin);
-
-        JMenuItem itemPrivate = new JMenuItem("💬 Bắt Đầu Chat Riêng 1-1 Với Người Dùng");
-        itemPrivate.setFont(UIUtils.fontForText(itemPrivate.getText(), itemPrivate.getFont()));
-        itemPrivate.addActionListener(e -> {
-            String target = JOptionPane.showInputDialog(this, "Nhập tên tài khoản muốn chat riêng:", "Chat 1-1", JOptionPane.QUESTION_MESSAGE);
-            if (target != null && !target.trim().isEmpty()) {
-                switchToPrivateChat(target.trim());
-            }
-        });
-        menu.add(itemPrivate);
-
-        menu.show(source, 0, source.getHeight());
-    }
-
-    private void switchToPrivateChat(String target) {
-        this.privateChatTarget = target;
-        favouritesCard.setSelected(false);
-        for (GroupItemPanel g : groupPanels) g.setSelected(false);
-
-        lblChatTitle.setText("🔒 Chat riêng với: @" + target);
-        lblChatTitle.setFont(UIUtils.fontForText(lblChatTitle.getText(), Font.BOLD, 18));
-        lblChatTitle.setForeground(UIUtils.TEXT_DARK);
-        lblChatSubtitle.setText("Cuộc trò chuyện bảo mật 1-1");
-        lblRightGroupTitle.setText("@" + target);
-        lblRightGroupTitle.setFont(UIUtils.fontForText(lblRightGroupTitle.getText(), Font.BOLD, 17));
-
-        messagesContainer.removeAll();
-        messagesContainer.revalidate();
-        messagesContainer.repaint();
-        txtChatInput.requestFocus();
-    }
-
-    private boolean isCurrentGroupLeader() {
-        return (activeGroupCreator != null && activeGroupCreator.equalsIgnoreCase(currentUsername))
-                || Protocol.ROLE_ADMIN.equalsIgnoreCase(currentRole);
-    }
-
-    private void refreshMembersUI() {
-        membersListContainer.removeAll();
-
-        if (leaderControlsPanel != null) {
-            leaderControlsPanel.setVisible(privateChatTarget == null && isCurrentGroupLeader());
+    private void showContacts(JButton source) {
+        JPopupMenu menu = popup();
+        JPanel contacts = column();
+        for (User user : onlineUsers) {
+            String name = user.getUsername();
+            if (name.equalsIgnoreCase(currentUsername)) continue;
+            JButton button = rowButton(name, "compose", () -> {
+                menu.setVisible(false);
+                switchToPrivateChat(name);
+            });
+            contacts.add(button);
         }
-
-        if (!groupMembers.isEmpty() && privateChatTarget == null) {
-            int onlineInGrp = 0;
-            for (String[] m : groupMembers) {
-                String uname = m[0];
-                boolean isOnline = "1".equals(m[1]);
-                boolean isGrpMuted = "1".equals(m[2]);
-                if (isOnline) onlineInGrp++;
-
-                boolean isMe = uname.equalsIgnoreCase(currentUsername);
-                boolean isLeader = uname.equalsIgnoreCase(activeGroupCreator);
-                String displayRole = isLeader ? "TRƯỞNG NHÓM" : "USER";
-                String status = isGrpMuted ? Protocol.STATUS_MUTED : (isOnline ? Protocol.STATUS_ACTIVE : "OFFLINE");
-
-                User u = new User(uname, isLeader ? Protocol.ROLE_ADMIN : displayRole, status);
-                MemberItemPanel item = new MemberItemPanel(u, isMe, isMe ? () -> {} : () -> showUserActionsPopup(u, isGrpMuted));
-                item.setAlignmentX(Component.LEFT_ALIGNMENT);
-                membersListContainer.add(item);
-            }
-            lblRightMemberCount.setText("Thành viên (" + groupMembers.size() + ")");
-            lblChatSubtitle.setText(groupMembers.size() + " thành viên • " + onlineInGrp + " đang hoạt động");
+        if (contacts.getComponentCount() == 0) {
+            JLabel empty = label("Chưa có ai khác đang hoạt động", Font.PLAIN, 14, MUTED);
+            empty.setBorder(new EmptyBorder(8, 10, 8, 10));
+            menu.add(empty);
         } else {
-            User me = new User(currentUsername, currentRole, isMuted ? Protocol.STATUS_MUTED : Protocol.STATUS_ACTIVE);
-            MemberItemPanel meItem = new MemberItemPanel(me, true, () -> {});
-            meItem.setAlignmentX(Component.LEFT_ALIGNMENT);
-            membersListContainer.add(meItem);
-
-            for (User u : onlineUsers) {
-                if (u.getUsername().equalsIgnoreCase(currentUsername)) continue;
-                MemberItemPanel item = new MemberItemPanel(u, false, () -> showUserActionsPopup(u, u.isMuted()));
-                item.setAlignmentX(Component.LEFT_ALIGNMENT);
-                membersListContainer.add(item);
-            }
-            lblRightMemberCount.setText("Người đang trực tuyến (" + onlineUsers.size() + ")");
-            if (privateChatTarget == null) {
-                lblChatSubtitle.setText(onlineUsers.size() + " người đang hoạt động");
-            }
+            JScrollPane list = scroll(contacts);
+            list.setPreferredSize(new Dimension(235, Math.min(320, contacts.getComponentCount() * 40)));
+            menu.add(list);
         }
-
-        favouritesCard.setOnlineCount(onlineUsers.size());
-
-        membersListContainer.revalidate();
-        membersListContainer.repaint();
-    }
-
-    private void showUserActionsPopup(User target, boolean isGrpMuted) {
-        JPopupMenu menu = new JPopupMenu();
-
-        JMenuItem itemMsg = new JMenuItem("💬 Nhắn tin riêng với @" + target.getUsername());
-        setUnicodeMenuFont(itemMsg);
-        itemMsg.addActionListener(e -> switchToPrivateChat(target.getUsername()));
-        menu.add(itemMsg);
-
-        // Đặc quyền Trưởng Nhóm (trên nhóm đang mở)
-        if (privateChatTarget == null && isCurrentGroupLeader() && !target.getUsername().equalsIgnoreCase(currentUsername)) {
-            menu.addSeparator();
-            if (isGrpMuted) {
-                JMenuItem itemUnmuteGrp = new JMenuItem("🔊 Mở chặn nhắn tin trong nhóm [" + activeRoom + "]");
-                setUnicodeMenuFont(itemUnmuteGrp);
-                itemUnmuteGrp.addActionListener(e -> socketClient.sendGroupCommand(Protocol.GACT_UNMUTE, activeRoom, target.getUsername()));
-                menu.add(itemUnmuteGrp);
-            } else {
-                JMenuItem itemMuteGrp = new JMenuItem("🔇 Chặn @" + target.getUsername() + " nhắn tin trong nhóm");
-                setUnicodeMenuFont(itemMuteGrp);
-                itemMuteGrp.addActionListener(e -> socketClient.sendGroupCommand(Protocol.GACT_MUTE, activeRoom, target.getUsername()));
-                menu.add(itemMuteGrp);
-            }
-
-            if (!Protocol.DEFAULT_GROUP.equalsIgnoreCase(activeRoom)) {
-                JMenuItem itemKickGrp = new JMenuItem("👢 Kick @" + target.getUsername() + " khỏi nhóm [" + activeRoom + "]");
-                setUnicodeMenuFont(itemKickGrp);
-                itemKickGrp.setForeground(UIUtils.BADGE_RED);
-                itemKickGrp.addActionListener(e -> socketClient.sendGroupCommand(Protocol.GACT_KICK, activeRoom, target.getUsername()));
-                menu.add(itemKickGrp);
-            }
-        }
-
-        if (Protocol.ROLE_ADMIN.equalsIgnoreCase(currentRole)) {
-            menu.addSeparator();
-
-            JMenuItem itemKick = new JMenuItem("👢 [ADMIN] Kick @" + target.getUsername() + " khỏi Server");
-            setUnicodeMenuFont(itemKick);
-            itemKick.addActionListener(e -> socketClient.sendAdminCommand(Protocol.ACT_KICK, target.getUsername(), "Bị Admin đuổi"));
-            menu.add(itemKick);
-
-            if (target.isMuted()) {
-                JMenuItem itemUnmute = new JMenuItem("🔊 [ADMIN] Mở cấm chat toàn hệ thống");
-                setUnicodeMenuFont(itemUnmute);
-                itemUnmute.addActionListener(e -> socketClient.sendAdminCommand(Protocol.ACT_UNMUTE, target.getUsername(), ""));
-                menu.add(itemUnmute);
-            } else {
-                JMenu menuMute = new JMenu("🔇 [ADMIN] Cấm chat toàn hệ thống");
-                setUnicodeMenuFont(menuMute);
-                JMenuItem m5 = new JMenuItem("5 phút");
-                m5.addActionListener(e -> socketClient.sendAdminCommand(Protocol.ACT_MUTE, target.getUsername(), "5"));
-                JMenuItem mForever = new JMenuItem("Vô thời hạn");
-                mForever.addActionListener(e -> socketClient.sendAdminCommand(Protocol.ACT_MUTE, target.getUsername(), "0"));
-                menuMute.add(m5);
-                menuMute.add(mForever);
-                menu.add(menuMute);
-            }
-
-            JMenuItem itemBan = new JMenuItem("🔒 [ADMIN] Khóa tài khoản (BAN)");
-            setUnicodeMenuFont(itemBan);
-            itemBan.setForeground(UIUtils.BADGE_RED);
-            itemBan.addActionListener(e -> socketClient.sendAdminCommand(Protocol.ACT_BAN, target.getUsername(), "Vi phạm quy tắc"));
-            menu.add(itemBan);
-        }
-
-        menu.show(this, getWidth() - 260, 180);
-    }
-
-    private void filterSidebar() {
-        String kw = txtSearchLeft.getText().trim().toLowerCase();
-        for (GroupItemPanel g : groupPanels) {
-            g.setVisible(kw.isEmpty() || g.getGroupName().toLowerCase().contains(kw));
-        }
+        menu.show(source, source.getWidth() - menu.getPreferredSize().width, source.getHeight() + 5);
     }
 
     private void showOptionsMenu(JButton source) {
-        JPopupMenu menu = new JPopupMenu();
-
-        JMenuItem itemPass = new JMenuItem("🔑 Đổi mật khẩu");
-        setUnicodeMenuFont(itemPass);
-        itemPass.addActionListener(e -> new ChangePasswordDialog(this, socketClient).setVisible(true));
-        menu.add(itemPass);
-
+        JPopupMenu menu = popup();
+        menuItem(menu, "Đổi mật khẩu", "key", this::changePassword);
         if (Protocol.ROLE_ADMIN.equalsIgnoreCase(currentRole)) {
-            menu.addSeparator();
-            JMenuItem itemAlert = new JMenuItem("📢 Phát thông báo Admin");
-            setUnicodeMenuFont(itemAlert);
-            itemAlert.addActionListener(e -> {
-                String msg = JOptionPane.showInputDialog(this, "Nội dung thông báo toàn phòng:", "Thông Báo Admin", JOptionPane.QUESTION_MESSAGE);
-                if (msg != null && !msg.trim().isEmpty()) {
-                    socketClient.sendAdminCommand(Protocol.ACT_ALERT, "", msg.trim());
-                }
+            menuItem(menu, "Phát thông báo", "bell", () -> {
+                String msg = JOptionPane.showInputDialog(this, "Nội dung thông báo", "Quản trị viên", JOptionPane.PLAIN_MESSAGE);
+                if (msg != null && !msg.isBlank()) socketClient.sendAdminCommand(Protocol.ACT_ALERT, "", msg.trim());
             });
-            menu.add(itemAlert);
-
-            JMenuItem itemClear = new JMenuItem("🧹 Xóa sạch lịch sử");
-            setUnicodeMenuFont(itemClear);
-            itemClear.addActionListener(e -> socketClient.sendAdminCommand(Protocol.ACT_CLEAR_HISTORY, "", ""));
-            menu.add(itemClear);
+            menuItem(menu, "Xóa lịch sử toàn hệ thống", "trash", () -> {
+                if (confirm("Xóa vĩnh viễn lịch sử tin nhắn của tất cả các phòng?"))
+                    socketClient.sendAdminCommand(Protocol.ACT_CLEAR_HISTORY, "", "");
+            });
         }
-
-        menu.addSeparator();
-        JMenuItem itemLogout = new JMenuItem("🚪 Đăng xuất");
-        setUnicodeMenuFont(itemLogout);
-        itemLogout.addActionListener(e -> doLogout());
-        menu.add(itemLogout);
-
-        menu.show(source, 0, source.getHeight());
+        menuItem(menu, "Đăng xuất · " + currentUsername, "logout", this::doLogout);
+        menu.show(source, 0, source.getHeight() + 5);
     }
 
-    private void showEmojiPicker() {
-        JPopupMenu pickerPopup = createEmojiPicker(txtChatInput, this::sendFormattedContent);
-        Dimension size = pickerPopup.getPreferredSize();
-        pickerPopup.show(btnSend, btnSend.getWidth() - size.width, -size.height - 6);
+    private boolean confirm(String message) {
+        return JOptionPane.showConfirmDialog(this, message, "Xác nhận", JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
     }
 
-    static JPopupMenu createEmojiPicker(JTextField input, Consumer<String> send) {
-        JPopupMenu pickerPopup = new JPopupMenu();
-        JTabbedPane tabs = new JTabbedPane();
-        tabs.setFont(UIUtils.emojiFont(Font.BOLD, 12));
+    private void changePin() {
+        String pin = JOptionPane.showInputDialog(this, "Nhập mã PIN mới cho nhóm " + activeRoom);
+        if (pin != null && !pin.isBlank()) socketClient.sendGroupCommand(Protocol.GACT_SET_CODE, activeRoom, pin.trim());
+    }
 
-        // Tab 1: 30 Emoji biểu cảm
-        String[] emojis = {
-                "😀", "😂", "🥹", "😍", "🥰", "😎",
-                "🥳", "🤩", "🤔", "😭", "😡", "🤯",
-                "👍", "👎", "👏", "🙏", "🤝", "✌️",
-                "❤️", "💔", "🔥", "⭐", "🎉", "🚀",
-                "💯", "👀", "☕", "🍕", "🎵", "✨"
-        };
-        JPanel emojiGrid = new JPanel(new GridLayout(5, 6, 4, 4));
-        emojiGrid.setBackground(Color.WHITE);
-        emojiGrid.setBorder(new EmptyBorder(8, 8, 8, 8));
-
-        for (String emo : emojis) {
-            JButton btn = new JButton(emo);
-            btn.setFont(UIUtils.emojiFont(Font.PLAIN, 18));
-            btn.setContentAreaFilled(false);
-            btn.setBorder(null);
-            btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
-            btn.addActionListener(e -> {
-                input.replaceSelection(emo);
-                pickerPopup.setVisible(false);
-                input.requestFocusInWindow();
-            });
-            emojiGrid.add(btn);
+    private void clearGroup() {
+        if (confirm("Xóa toàn bộ tin nhắn trong nhóm " + activeRoom + "?")) {
+            socketClient.sendGroupCommand(Protocol.GACT_CLEAR_HISTORY, activeRoom, "");
+            transcript.clear();
+            pinMessage(null);
+            conversations.clearPreview(activeRoom);
         }
-        tabs.addTab("😊 Icon", emojiGrid);
+    }
 
-        // Tab 2: Sticker Hoạt Hình Messenger (Pusheen Cat)
-        String[][] pusheenStickers = {
-                {"/stickers/pusheen/144884739019126.gif", "Chào bạn"},
-                {"/stickers/pusheen/144884755685791.gif", "Thả tim"},
-                {"/stickers/pusheen/144884765685790.gif", "Nhảy múa"},
-                {"/stickers/pusheen/144884775685789.gif", "Cười tít"},
-                {"/stickers/pusheen/144884792352454.gif", "Làm việc"},
-                {"/stickers/pusheen/144884815685785.gif", "Ngủ khò"},
-                {"/stickers/pusheen/144884825685784.gif", "Thả like"},
-                {"/stickers/pusheen/144884835685783.gif", "Bắn tim"},
-                {"/stickers/pusheen/144884852352448.gif", "Khóc hu hu"},
-                {"/stickers/pusheen/144884879019112.gif", "Thùng giấy"},
-                {"/stickers/pusheen/144884895685777.gif", "Trà sữa"},
-                {"/stickers/pusheen/144884905685776.gif", "Cực ngầu"}
-        };
-        JPanel pusheenGrid = new JPanel(new GridLayout(3, 4, 6, 6));
-        pusheenGrid.setBackground(Color.WHITE);
-        pusheenGrid.setBorder(new EmptyBorder(8, 8, 8, 8));
-
-        for (String[] st : pusheenStickers) {
-            ImageIcon icon = StickerImages.thumbnail(StickerImages.load(st[0]), 46);
-            JButton sBtn = icon != null ? new JButton(icon) : new JButton(st[1]);
-            sBtn.setToolTipText(st[1]);
-            sBtn.setBackground(new Color(248, 250, 252));
-            sBtn.setFocusPainted(false);
-            sBtn.setBorder(BorderFactory.createLineBorder(new Color(226, 232, 240), 1));
-            sBtn.setPreferredSize(new Dimension(58, 52));
-            sBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
-            sBtn.addActionListener(e -> {
-                send.accept("[[STICKER|" + st[0] + "|" + st[1] + "]]");
-                pickerPopup.setVisible(false);
-                input.requestFocusInWindow();
-            });
-            pusheenGrid.add(sBtn);
+    private void deleteGroup() {
+        if (Protocol.DEFAULT_GROUP.equals(activeRoom)) {
+            JOptionPane.showMessageDialog(this, "Không thể giải tán phòng mặc định.");
+        } else if (confirm("Giải tán vĩnh viễn nhóm " + activeRoom + "?")) {
+            socketClient.sendGroupCommand(Protocol.GACT_DELETE, activeRoom, "");
         }
-        tabs.insertTab("🐱 Pusheen", null, pusheenGrid, "Sticker hoạt hình Pusheen", 0);
-        tabs.setSelectedIndex(0);
+    }
 
-        // Tab 3: 12 Sticker cảm xúc nhanh
-        String[][] stickers = {
-                {"👋", "Xin chào!"}, {"😂", "Cười xỉu"}, {"❤️", "Yêu quá!"}, {"👍", "Quá chuẩn"},
-                {"🔥", "Cháy quá"}, {"🚀", "Chốt đơn!"}, {"😢", "Buồn ghê"}, {"🌙", "Ngủ ngon"},
-                {"🙏", "Cảm ơn!"}, {"⭐", "Tuyệt vời"}, {"👀", "Hóng biến"}, {"🎉", "Chúc mừng"}
-        };
-        JPanel stickerGrid = new JPanel(new GridLayout(3, 4, 6, 6));
-        stickerGrid.setBackground(Color.WHITE);
-        stickerGrid.setBorder(new EmptyBorder(8, 8, 8, 8));
+    private boolean isCurrentGroupLeader() {
+        return (activeGroupCreator != null && activeGroupCreator.equals(currentUsername))
+                || Protocol.ROLE_ADMIN.equalsIgnoreCase(currentRole);
+    }
 
-        for (String[] st : stickers) {
-            JButton sBtn = new JButton("<html><center><span style='font-size:18px'>" + st[0] + "</span><br><span style='font-size:9px'>" + st[1] + "</span></center></html>");
-            sBtn.setFont(UIUtils.emojiFont(Font.PLAIN, 12));
-            sBtn.setBackground(new Color(240, 249, 255));
-            sBtn.setFocusPainted(false);
-            sBtn.setBorder(BorderFactory.createLineBorder(new Color(191, 219, 254), 1));
-            Dimension caption = sBtn.getPreferredSize();
-            sBtn.setPreferredSize(new Dimension(Math.max(74, caption.width + 8), Math.max(54, caption.height + 6)));
-            sBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
-            sBtn.addActionListener(e -> {
-                send.accept("[[STICKER|" + st[0] + "|" + st[1] + "]]");
-                pickerPopup.setVisible(false);
-                input.requestFocusInWindow();
-            });
-            stickerGrid.add(sBtn);
+    private void showUserActionsPopup(User target, boolean muted) {
+        String name = target.getUsername();
+        JPopupMenu menu = popup();
+        menuItem(menu, "Nhắn tin cho " + name, "compose", () -> switchToPrivateChat(name));
+        if (privateChatTarget == null && isCurrentGroupLeader()) {
+            menuItem(menu, muted ? "Mở chặn trong nhóm" : "Chặn nhắn tin trong nhóm", muted ? "bell" : "bell-off",
+                    () -> socketClient.sendGroupCommand(muted ? Protocol.GACT_UNMUTE : Protocol.GACT_MUTE, activeRoom, name));
+            if (!Protocol.DEFAULT_GROUP.equals(activeRoom)) {
+                menuItem(menu, "Mời ra khỏi nhóm", "logout", () -> {
+                    if (confirm("Mời " + name + " ra khỏi nhóm " + activeRoom + "?"))
+                        socketClient.sendGroupCommand(Protocol.GACT_KICK, activeRoom, name);
+                });
+            }
         }
-        tabs.addTab("✨ Cảm xúc", stickerGrid);
-
-        pickerPopup.add(tabs);
-        return pickerPopup;
+        if (Protocol.ROLE_ADMIN.equalsIgnoreCase(currentRole)) {
+            menuItem(menu, "Ngắt kết nối khỏi máy chủ", "logout", () -> socketClient.sendAdminCommand(Protocol.ACT_KICK, name, "Bị Admin đuổi"));
+            if (onlineUsers.stream().anyMatch(u -> u.getUsername().equals(name) && u.isMuted())) {
+                menuItem(menu, "Mở cấm chat toàn hệ thống", "bell", () -> socketClient.sendAdminCommand(Protocol.ACT_UNMUTE, name, ""));
+            } else {
+                menuItem(menu, "Cấm chat toàn hệ thống 5 phút", "bell-off", () -> socketClient.sendAdminCommand(Protocol.ACT_MUTE, name, "5"));
+                menuItem(menu, "Cấm chat vô thời hạn", "bell-off", () -> socketClient.sendAdminCommand(Protocol.ACT_MUTE, name, "0"));
+            }
+            menuItem(menu, "Khóa tài khoản", "lock", () -> {
+                if (confirm("Khóa tài khoản " + name + "?")) socketClient.sendAdminCommand(Protocol.ACT_BAN, name, "Vi phạm quy tắc");
+            });
+        }
+        for (Component row : members.getComponents()) {
+            if (((MemberItemPanel) row).getUser() == target) {
+                menu.show(row, 8, row.getHeight());
+                break;
+            }
+        }
     }
 
     private void sendFileAttachment() {
-        if (isMuted || socketClient == null || !socketClient.isConnected()) {
-            JOptionPane.showMessageDialog(this, "Không thể gửi ảnh: bạn bị cấm chat hoặc đã mất kết nối.");
-            return;
-        }
+        if (!canSend() || !btnAttach.isEnabled()) return;
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Chọn ảnh để gửi (tối đa 2 MB)");
         chooser.setAcceptAllFileFilterUsed(false);
@@ -1028,43 +714,28 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
 
     @Override
     public void onGroupMessageReceived(String groupName, String sender, String role, String timestamp, String content) {
-        if ("[JOIN_NOTIFY]".equals(content)) return;
-        if (groupName.equalsIgnoreCase(activeRoom) && privateChatTarget == null) {
-            boolean isMine = sender.equalsIgnoreCase(currentUsername);
-            String time = timestamp != null ? timestamp : LocalDateTime.now().format(TIME_FMT);
-            addMessageBubble(sender, role, time, content, isMine, false, false);
-            unreadGroupCounts.put(groupName.toLowerCase(), 0);
-        } else {
-            // Tin nhắn thuộc nhóm khác đang đóng -> Tăng số đếm tin chưa đọc và hiện huy hiệu ngoài danh sách
-            String key = groupName.toLowerCase();
-            int newCount = unreadGroupCounts.getOrDefault(key, 0) + 1;
-            unreadGroupCounts.put(key, newCount);
-
-            if ("Friends & Family".equalsIgnoreCase(groupName)) {
-                if (favouritesCard != null) {
-                    favouritesCard.setUnreadCount(newCount);
-                }
-            } else {
-                for (GroupItemPanel g : groupPanels) {
-                    if (g.getGroupName().equalsIgnoreCase(groupName)) {
-                        g.setBadgeCount(newCount);
-                        break;
-                    }
-                }
-            }
+        if ("[JOIN_NOTIFY]".equals(content) || !unlockedGroups.contains(groupName)) return;
+        MessagePacket message = new MessagePacket(0, MessagePacket.TYPE_PUBLIC, sender, role, "ALL", groupName, content, timestamp);
+        conversations.preview(groupName, message, true, !quietChats.contains(key(groupName, false)));
+        if (privateChatTarget == null && activeRoom.equals(groupName)) {
+            transcript.append(message);
         }
     }
 
     @Override
     public void onPrivateMessageReceived(String sender, String target, String timestamp, String content) {
-        boolean isMine = sender.equalsIgnoreCase(currentUsername);
-        String time = timestamp != null ? timestamp : LocalDateTime.now().format(TIME_FMT);
-        addMessageBubble(sender, "USER", time, content, isMine, true, false);
+        String other = sender.equals(currentUsername) ? target : sender;
+        MessagePacket message = new MessagePacket(0, MessagePacket.TYPE_PRIVATE, sender, Protocol.ROLE_USER, target, content, timestamp);
+        List<MessagePacket> thread = directMessages.computeIfAbsent(other, unused -> new ArrayList<>());
+        thread.add(message);
+        if (thread.size() > 100) thread.remove(0);
+        conversations.preview(other, message, true, !quietChats.contains(key(other, true)));
+        if (other.equals(privateChatTarget)) transcript.append(message);
     }
 
     @Override
     public void onSystemMessage(String content) {
-        addMessageBubble("System", "SYSTEM", "", content, false, false, true);
+        transcript.append(new MessagePacket(0, MessagePacket.TYPE_SYSTEM, "System", "SYSTEM", "ALL", content, ""));
     }
 
     @Override
@@ -1098,65 +769,32 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
 
     @Override
     public void onGroupListUpdated(List<ChatGroup> groups) {
-        groupsScrollContainer.removeAll();
-        groupPanels.clear();
         unlockedGroups.clear();
         unlockedGroups.add(Protocol.DEFAULT_GROUP);
-
-        boolean stillInActive = Protocol.DEFAULT_GROUP.equalsIgnoreCase(activeRoom);
-        int userGroupCount = 0;
-        for (ChatGroup g : groups) {
-            unlockedGroups.add(g.getGroupName());
-            if (g.getGroupName().equalsIgnoreCase(activeRoom)) {
-                stillInActive = true;
-            }
-            if ("Friends & Family".equalsIgnoreCase(g.getGroupName())) continue;
-            userGroupCount++;
-            String sub = g.getMemberCount() + " Thành viên • 👑 " + (g.getCreator().isEmpty() ? "admin" : g.getCreator());
-            int unread = unreadGroupCounts.getOrDefault(g.getGroupName().toLowerCase(), 0);
-            GroupItemPanel item = new GroupItemPanel(g.getGroupName(), sub, unread, () -> onSelectGroup(g.getGroupName()));
-            item.setSelected(g.getGroupName().equalsIgnoreCase(activeRoom));
-            item.setAlignmentX(Component.LEFT_ALIGNMENT);
-            groupPanels.add(item);
-            groupsScrollContainer.add(item);
-            groupsScrollContainer.add(Box.createVerticalStrut(4));
-        }
-
-        if (favouritesCard != null) {
-            int favUnread = unreadGroupCounts.getOrDefault("friends & family", 0);
-            favouritesCard.setUnreadCount(favUnread);
-        }
-
-        if (userGroupCount == 0) {
-            JLabel lblEmpty = new JLabel("<html><i>Chưa tham gia nhóm nào.<br>Bấm <b>+</b> hoặc <b>Tham Gia Nhóm</b>!</i></html>");
-            lblEmpty.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-            lblEmpty.setForeground(UIUtils.TEXT_MUTED);
-            lblEmpty.setBorder(new EmptyBorder(6, 6, 6, 6));
-            lblEmpty.setAlignmentX(Component.LEFT_ALIGNMENT);
-            groupsScrollContainer.add(lblEmpty);
-        }
-
-        groupsScrollContainer.revalidate();
-        groupsScrollContainer.repaint();
-
-        if (!stillInActive) {
-            onSelectGroup(Protocol.DEFAULT_GROUP);
-        }
+        for (ChatGroup group : groups) unlockedGroups.add(group.getGroupName());
+        conversations.updateGroups(groups);
+        if (privateChatTarget == null && !unlockedGroups.contains(activeRoom)) onSelectGroup(Protocol.DEFAULT_GROUP);
+        conversations.select(privateChatTarget == null ? activeRoom : privateChatTarget, privateChatTarget != null);
     }
 
     @Override
     public void onGroupMembersUpdated(String groupName, String creator, List<String[]> members) {
-        if (groupName.equalsIgnoreCase(activeRoom)) {
-            this.activeGroupCreator = creator != null ? creator : "";
-            this.groupMembers = new ArrayList<>(members);
+        if (privateChatTarget == null && groupName.equals(activeRoom)) {
+            activeGroupCreator = creator != null ? creator : "";
+            groupMembers = new ArrayList<>(members);
             refreshMembersUI();
         }
     }
 
     @Override
     public void onGroupKicked(String groupName, String reason) {
-        unlockedGroups.removeIf(g -> g.equalsIgnoreCase(groupName));
-        if (groupName.equalsIgnoreCase(activeRoom)) {
+        unlockedGroups.remove(groupName);
+        String key = key(groupName, false);
+        quietChats.remove(key);
+        pins.remove(key);
+        drafts.remove(key);
+        if (privateChatTarget == null && groupName.equals(activeRoom)) {
+            txtChatInput.setText("");
             onSelectGroup(Protocol.DEFAULT_GROUP);
         }
     }
@@ -1164,30 +802,21 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
     @Override
     public void onUserListUpdated(List<User> onlineUsers) {
         this.onlineUsers = new ArrayList<>(onlineUsers);
+        conversations.updatePeople(onlineUsers);
+        for (User user : onlineUsers) {
+            if (user.getUsername().equals(currentUsername)) isMuted = user.isMuted();
+        }
         refreshMembersUI();
-        if (socketClient != null && activeRoom != null) {
-            socketClient.requestGroupMembers(activeRoom);
-        }
-
-        for (User u : onlineUsers) {
-            if (u.getUsername().equalsIgnoreCase(currentUsername)) {
-                this.isMuted = u.isMuted();
-                break;
-            }
-        }
+        if (socketClient != null && privateChatTarget == null) socketClient.requestGroupMembers(activeRoom);
     }
 
     @Override
     public void onHistoryReceived(String groupName, List<MessagePacket> history) {
-        if (groupName.equalsIgnoreCase(activeRoom)) {
-            messagesContainer.removeAll();
-            for (MessagePacket msg : history) {
-                boolean isMine = msg.getSender().equalsIgnoreCase(currentUsername);
-                boolean isPriv = MessagePacket.TYPE_PRIVATE.equalsIgnoreCase(msg.getType());
-                addMessageBubble(msg.getSender(), msg.getSenderRole(), msg.getTimestamp(), msg.getContent(), isMine, isPriv, false);
-            }
-            messagesContainer.revalidate();
-            messagesContainer.repaint();
+        if (privateChatTarget != null || !groupName.equals(activeRoom)) return;
+        transcript.replace(history);
+        if (!history.isEmpty()) {
+            MessagePacket last = history.get(history.size() - 1);
+            conversations.preview(groupName, last, false, false);
         }
     }
 

@@ -9,6 +9,11 @@ import java.awt.*;
  */
 public class ModernScrollBarUI extends BasicScrollBarUI {
     private final int THUMB_SIZE = 6;
+    private final boolean dark;
+
+    public ModernScrollBarUI() { this(false); }
+
+    ModernScrollBarUI(boolean dark) { this.dark = dark; }
 
     @Override
     protected void configureScrollBarColors() {
@@ -51,7 +56,9 @@ public class ModernScrollBarUI extends BasicScrollBarUI {
         int w = THUMB_SIZE;
         int h = thumbBounds.height;
 
-        if (isThumbRollover()) {
+        if (dark) {
+            g2.setColor(isThumbRollover() ? new Color(0x999B9E) : new Color(0x656769));
+        } else if (isThumbRollover()) {
             g2.setColor(new Color(148, 163, 184));
         } else {
             g2.setColor(new Color(203, 213, 225));
