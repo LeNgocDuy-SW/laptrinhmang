@@ -74,8 +74,8 @@ public class MemberItemPanel extends JPanel {
 
         // Initial
         g2.setColor(Color.WHITE);
-        g2.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        String init = user.getUsername().isEmpty() ? "?" : user.getUsername().substring(0, 1).toUpperCase();
+        String init = UIUtils.firstCodePoint(user.getUsername()).toUpperCase();
+        g2.setFont(UIUtils.fontForText(init, Font.BOLD, 13));
         FontMetrics fm = g2.getFontMetrics();
         int tx = avX + (avSize - fm.stringWidth(init)) / 2;
         int ty = avY + ((avSize - fm.getHeight()) / 2) + fm.getAscent();
@@ -84,22 +84,24 @@ public class MemberItemPanel extends JPanel {
         // 2. Tên thành viên
         int textX = avX + avSize + 10;
         g2.setColor(UIUtils.TEXT_DARK);
-        g2.setFont(new Font("Segoe UI", Font.BOLD, 12));
         String nameStr = user.getUsername() + (isCurrentUser ? " (Bạn)" : "");
+        g2.setFont(UIUtils.fontForText(nameStr, Font.BOLD, 12));
         g2.drawString(nameStr, textX, avY + 14);
 
         // Vai trò / Trạng thái
-        g2.setFont(new Font("Segoe UI", Font.PLAIN, 10));
+        String statusText;
         if (user.isAdmin()) {
             g2.setColor(UIUtils.GOLD_ADMIN);
-            g2.drawString("👑 Admin • Online", textX, avY + 28);
+            statusText = "👑 Admin • Online";
         } else if (user.isMuted()) {
             g2.setColor(UIUtils.BADGE_RED);
-            g2.drawString("🔇 Cấm chat", textX, avY + 28);
+            statusText = "🔇 Cấm chat";
         } else {
             g2.setColor(UIUtils.TEXT_MUTED);
-            g2.drawString("Online", textX, avY + 28);
+            statusText = "Online";
         }
+        g2.setFont(UIUtils.fontForText(statusText, Font.PLAIN, 10));
+        g2.drawString(statusText, textX, avY + 28);
 
         // 3. Chấm trạng thái tròn bên phải
         int dotSize = 8;

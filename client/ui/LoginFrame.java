@@ -179,14 +179,14 @@ public class LoginFrame extends JFrame implements ChatEventListener {
         userFieldWrapper.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JLabel iconUser = new JLabel("  👤  ");
-        iconUser.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 15));
+        iconUser.setFont(UIUtils.emojiFont(Font.PLAIN, 15));
         iconUser.setForeground(new Color(148, 163, 184));
         userFieldWrapper.add(iconUser, BorderLayout.WEST);
 
         txtUser = new JTextField();
         txtUser.setOpaque(false);
         txtUser.setBorder(null);
-        txtUser.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        txtUser.setFont(UIUtils.emojiFont(Font.PLAIN, 14));
         txtUser.setForeground(new Color(30, 41, 59));
         txtUser.setCaretColor(UIUtils.PRIMARY_BLUE);
         txtUser.putClientProperty("JTextField.placeholderText", "Tên đăng nhập");
@@ -200,7 +200,7 @@ public class LoginFrame extends JFrame implements ChatEventListener {
         passFieldWrapper.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JLabel iconLock = new JLabel("  🔒  ");
-        iconLock.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 15));
+        iconLock.setFont(UIUtils.emojiFont(Font.PLAIN, 15));
         iconLock.setForeground(new Color(148, 163, 184));
         passFieldWrapper.add(iconLock, BorderLayout.WEST);
 
@@ -213,7 +213,7 @@ public class LoginFrame extends JFrame implements ChatEventListener {
         passFieldWrapper.add(txtPass, BorderLayout.CENTER);
 
         JButton btnToggleEye = new JButton("👁");
-        btnToggleEye.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 14));
+        btnToggleEye.setFont(UIUtils.emojiFont(Font.PLAIN, 14));
         btnToggleEye.setBorder(new EmptyBorder(0, 0, 0, 12));
         btnToggleEye.setContentAreaFilled(false);
         btnToggleEye.setCursor(new Cursor(Cursor.HAND_CURSOR));
@@ -302,7 +302,7 @@ public class LoginFrame extends JFrame implements ChatEventListener {
         alternateActions.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JButton btnServerConfig = new JButton("⚙  Cấu hình máy chủ");
-        btnServerConfig.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        btnServerConfig.setFont(UIUtils.fontForText(btnServerConfig.getText(), Font.BOLD, 12));
         btnServerConfig.setForeground(UIUtils.TEXT_SECONDARY);
         btnServerConfig.setBorder(new EmptyBorder(8, 10, 8, 10));
         btnServerConfig.setContentAreaFilled(false);
@@ -311,7 +311,7 @@ public class LoginFrame extends JFrame implements ChatEventListener {
         alternateActions.add(btnServerConfig);
 
         JButton btnSwitchToWeb = new JButton("Mở bản web ↗");
-        btnSwitchToWeb.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        btnSwitchToWeb.setFont(new Font(Font.DIALOG, Font.BOLD, 12));
         btnSwitchToWeb.setForeground(UIUtils.PRIMARY_BLUE);
         btnSwitchToWeb.setBorder(new EmptyBorder(8, 10, 8, 10));
         btnSwitchToWeb.setContentAreaFilled(false);
@@ -338,7 +338,7 @@ public class LoginFrame extends JFrame implements ChatEventListener {
 
         // 10. Thanh trạng thái kết nối
         lblStatus = new JLabel("● Sẵn sàng kết nối (" + serverHost + ":" + serverPort + ")");
-        lblStatus.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        lblStatus.setFont(UIUtils.emojiFont(Font.PLAIN, 11));
         lblStatus.setForeground(new Color(148, 163, 184));
         lblStatus.setAlignmentX(Component.CENTER_ALIGNMENT);
         cardPanel.add(lblStatus);

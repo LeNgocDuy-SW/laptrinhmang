@@ -94,14 +94,14 @@ public class RoomCard extends JPanel {
         g2.setPaint(new GradientPaint(avX, avatarY, colors[0], avX + avSize, avatarY + avSize, colors[1]));
         g2.fill(new Ellipse2D.Float(avX, avatarY, avSize, avSize));
         g2.setColor(Color.WHITE);
-        g2.setFont(new Font("Segoe UI", Font.BOLD, 15));
-        String initial = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase();
+        String initial = UIUtils.firstCodePoint(title).toUpperCase();
+        g2.setFont(UIUtils.fontForText(initial, Font.BOLD, 15));
         FontMetrics initialMetrics = g2.getFontMetrics();
         g2.drawString(initial, avX + (avSize - initialMetrics.stringWidth(initial)) / 2,
                 avatarY + (avSize - initialMetrics.getHeight()) / 2 + initialMetrics.getAscent());
 
         int textX = avX + avSize + 10;
-        g2.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        g2.setFont(UIUtils.fontForText(title, Font.BOLD, 13));
         g2.setColor(UIUtils.TEXT_DARK);
         g2.drawString(title, textX, avatarY + 17);
         g2.setFont(new Font("Segoe UI", Font.PLAIN, 11));

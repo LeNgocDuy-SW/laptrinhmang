@@ -5,8 +5,6 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.geom.RoundRectangle2D;
-import java.io.File;
-import java.net.URL;
 import java.util.function.BiConsumer;
 
 /**
@@ -50,7 +48,7 @@ public class MessageBubblePanel extends JPanel {
             centerPanel.setOpaque(false);
 
             JLabel lblSys = new JLabel("ℹ️ " + content);
-            lblSys.setFont(new Font("Segoe UI", Font.ITALIC, 11));
+            lblSys.setFont(UIUtils.fontForText(lblSys.getText(), Font.ITALIC, 11));
             lblSys.setForeground(UIUtils.TEXT_MUTED);
             centerPanel.add(lblSys);
 
@@ -107,20 +105,20 @@ public class MessageBubblePanel extends JPanel {
 
         String displayName = isMine ? "Bạn" : sender;
         JLabel lblName = new JLabel(displayName);
-        lblName.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        lblName.setFont(UIUtils.fontForText(displayName, Font.BOLD, 12));
         lblName.setForeground(UIUtils.TEXT_DARK);
         metaRow.add(lblName);
 
         if (Protocol.ROLE_ADMIN.equalsIgnoreCase(role)) {
             JLabel lblRole = new JLabel("👑 ADMIN");
-            lblRole.setFont(new Font("Segoe UI", Font.BOLD, 10));
+            lblRole.setFont(UIUtils.fontForText(lblRole.getText(), Font.BOLD, 10));
             lblRole.setForeground(UIUtils.GOLD_ADMIN);
             metaRow.add(lblRole);
         }
 
         if (isPrivate) {
             JLabel lblPriv = new JLabel("🔒 [MẬT]");
-            lblPriv.setFont(new Font("Segoe UI", Font.BOLD, 10));
+            lblPriv.setFont(UIUtils.fontForText(lblPriv.getText(), Font.BOLD, 10));
             lblPriv.setForeground(new Color(124, 58, 237));
             metaRow.add(lblPriv);
         }
@@ -132,7 +130,7 @@ public class MessageBubblePanel extends JPanel {
 
         if (onReply != null) {
             JButton btnReply = new JButton("↩ Trả lời");
-            btnReply.setFont(new Font("Segoe UI", Font.BOLD, 10));
+            btnReply.setFont(UIUtils.fontForText(btnReply.getText(), Font.BOLD, 10));
             btnReply.setForeground(UIUtils.PRIMARY_BLUE);
             btnReply.setContentAreaFilled(false);
             btnReply.setBorder(new EmptyBorder(0, 4, 0, 4));
@@ -206,27 +204,8 @@ public class MessageBubblePanel extends JPanel {
                     || icon.contains("stickers/") || icon.startsWith("http://") || icon.startsWith("https://");
 
             if (isImage) {
-                ImageIcon imgIcon = null;
-                try {
-                    String clean = icon.startsWith("/") ? icon.substring(1) : icon;
-                    File f1 = new File(clean);
-                    File f2 = new File("web/" + clean);
-                    File f3 = new File("client/" + clean);
-                    if (f1.exists()) {
-                        imgIcon = new ImageIcon(f1.getAbsolutePath());
-                    } else if (f2.exists()) {
-                        imgIcon = new ImageIcon(f2.getAbsolutePath());
-                    } else if (f3.exists()) {
-                        imgIcon = new ImageIcon(f3.getAbsolutePath());
-                    } else if (icon.startsWith("http://") || icon.startsWith("https://")) {
-                        imgIcon = new ImageIcon(new URL(icon));
-                    } else {
-                        URL res = MessageBubblePanel.class.getResource("/" + clean);
-                        if (res != null) imgIcon = new ImageIcon(res);
-                    }
-                } catch (Exception ignored) {}
-
-                if (imgIcon != null && imgIcon.getIconWidth() > 0) {
+                ImageIcon imgIcon = StickerImages.thumbnail(StickerImages.load(icon), 160);
+                if (imgIcon != null) {
                     JLabel lblImg = new JLabel(imgIcon);
                     lblImg.setToolTipText(label != null ? label : "Sticker");
                     lblImg.setCursor(new Cursor(Cursor.HAND_CURSOR));
@@ -237,7 +216,7 @@ public class MessageBubblePanel extends JPanel {
                         imgBox.add(lblImg, BorderLayout.CENTER);
 
                         JLabel lblCap = new JLabel(label, JLabel.CENTER);
-                        lblCap.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+                        lblCap.setFont(UIUtils.fontForText(label, Font.PLAIN, 11));
                         lblCap.setForeground(new Color(100, 116, 139));
                         imgBox.add(lblCap, BorderLayout.SOUTH);
 
@@ -245,8 +224,12 @@ public class MessageBubblePanel extends JPanel {
                     } else {
                         add(lblImg, BorderLayout.CENTER);
                     }
-                    return;
+                } else {
+                    JLabel fallback = new JLabel("[Sticker] " + label, JLabel.CENTER);
+                    fallback.setFont(UIUtils.fontForText(fallback.getText(), Font.PLAIN, 12));
+                    add(fallback, BorderLayout.CENTER);
                 }
+                return;
             }
 
             JPanel card = new JPanel(new BorderLayout(0, 2)) {
@@ -267,10 +250,10 @@ public class MessageBubblePanel extends JPanel {
             card.setBorder(new EmptyBorder(10, 18, 10, 18));
 
             JLabel lblEmoji = new JLabel(icon, JLabel.CENTER);
-            lblEmoji.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 44));
+            lblEmoji.setFont(UIUtils.emojiFont(Font.PLAIN, 44));
 
             JLabel lblCap = new JLabel(label, JLabel.CENTER);
-            lblCap.setFont(new Font("Segoe UI", Font.BOLD, 12));
+            lblCap.setFont(UIUtils.fontForText(label, Font.BOLD, 12));
             lblCap.setForeground(UIUtils.PRIMARY_BLUE);
 
             card.add(lblEmoji, BorderLayout.CENTER);
@@ -296,19 +279,14 @@ public class MessageBubblePanel extends JPanel {
         quote.setOpaque(false);
         quote.setBorder(new EmptyBorder(4, 10, 4, 10));
 
-        String shortSnip = replySnippet != null && replySnippet.length() > 48
-                ? replySnippet.substring(0, 48) + "..."
-                : (replySnippet != null ? replySnippet : "");
-        JLabel lblQuote = new JLabel("<html><b>↩ " + escapeHtml(replySender) + ":</b> " + escapeHtml(shortSnip) + "</html>");
-        lblQuote.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        String shortSnip = UIUtils.shortPreview(replySnippet, 48);
+        String quoteText = "<html><b>↩ " + UIUtils.escapeHtml(replySender) + ":</b> "
+                + UIUtils.escapeHtml(shortSnip) + "</html>";
+        JLabel lblQuote = new JLabel(quoteText);
+        lblQuote.setFont(UIUtils.fontForText(quoteText, Font.PLAIN, 11));
         lblQuote.setForeground(new Color(71, 85, 105));
         quote.add(lblQuote, BorderLayout.CENTER);
         return quote;
-    }
-
-    private static String escapeHtml(String s) {
-        if (s == null) return "";
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /**
@@ -341,7 +319,7 @@ public class MessageBubblePanel extends JPanel {
             textArea.setEditable(false);
             textArea.setLineWrap(true);
             textArea.setWrapStyleWord(true);
-            textArea.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+            textArea.setFont(UIUtils.fontForText(text, Font.PLAIN, 13));
 
             Color textColor;
             if (isMine) textColor = UIUtils.BUBBLE_MY_TEXT;
@@ -358,18 +336,15 @@ public class MessageBubblePanel extends JPanel {
         public Dimension getPreferredSize() {
             int maxWidth = 480;
             FontMetrics fm = textArea.getFontMetrics(textArea.getFont());
-            int textWidth = fm.stringWidth(textArea.getText());
+            Insets padding = textArea.getInsets();
+            int textWidth = fm.stringWidth(textArea.getText()) + padding.left + padding.right + 1;
             int qHeight = quotePanel != null ? quotePanel.getPreferredSize().height + 12 : 0;
             int qWidth = quotePanel != null ? quotePanel.getPreferredSize().width + 24 : 0;
 
-            if (textWidth > maxWidth || qWidth > maxWidth) {
-                textArea.setSize(new Dimension(maxWidth, Short.MAX_VALUE));
-                Dimension d = textArea.getPreferredSize();
-                return new Dimension(maxWidth, d.height + qHeight);
-            } else {
-                Dimension d = textArea.getPreferredSize();
-                return new Dimension(Math.max(Math.max(d.width, qWidth), 48), d.height + qHeight);
-            }
+            // Wrapped JTextArea needs its final width before it can measure the lines.
+            int width = Math.min(maxWidth, Math.max(48, Math.max(textWidth, qWidth)));
+            textArea.setSize(width, Short.MAX_VALUE);
+            return new Dimension(width, textArea.getPreferredSize().height + qHeight);
         }
 
         @Override

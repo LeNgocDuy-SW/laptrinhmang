@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * ChatRoomFrame: Màn hình giao diện chính chuẩn thiết kế Dribbble 3 cột.
@@ -150,7 +151,7 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         lblHello.setForeground(UIUtils.TEXT_MUTED);
 
         JLabel lblName = new JLabel(currentUsername);
-        lblName.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        lblName.setFont(UIUtils.fontForText(currentUsername, Font.BOLD, 15));
         lblName.setForeground(UIUtils.TEXT_DARK);
 
         nameCol.add(lblHello);
@@ -295,10 +296,10 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
                 new EmptyBorder(6, 10, 6, 10)
         ));
         lblReplyPreview = new JLabel("↩ Đang trả lời...");
-        lblReplyPreview.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        lblReplyPreview.setFont(UIUtils.emojiFont(Font.PLAIN, 12));
         lblReplyPreview.setForeground(UIUtils.TEXT_DARK);
         JButton btnCancelReply = new JButton("✕");
-        btnCancelReply.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        btnCancelReply.setFont(UIUtils.fontForText(btnCancelReply.getText(), Font.BOLD, 12));
         btnCancelReply.setForeground(UIUtils.TEXT_MUTED);
         btnCancelReply.setContentAreaFilled(false);
         btnCancelReply.setBorder(null);
@@ -329,7 +330,7 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         pillInputBox.setBorder(new EmptyBorder(4, 14, 4, 6));
 
         btnAttach = new JButton("📷");
-        btnAttach.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 15));
+        btnAttach.setFont(UIUtils.emojiFont(Font.PLAIN, 15));
         btnAttach.setBorder(null);
         btnAttach.setContentAreaFilled(false);
         btnAttach.setCursor(new Cursor(Cursor.HAND_CURSOR));
@@ -339,7 +340,7 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         txtChatInput = new JTextField();
         txtChatInput.setOpaque(false);
         txtChatInput.setBorder(null);
-        txtChatInput.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        txtChatInput.setFont(UIUtils.emojiFont(Font.PLAIN, 14));
         txtChatInput.setForeground(UIUtils.TEXT_DARK);
         txtChatInput.setCaretColor(UIUtils.PRIMARY_BLUE);
         txtChatInput.putClientProperty("JTextField.placeholderText", "Viết tin nhắn...");
@@ -348,7 +349,7 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         inputActionsRight.setOpaque(false);
 
         JButton btnEmoji = new JButton("😊");
-        btnEmoji.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 15));
+        btnEmoji.setFont(UIUtils.emojiFont(Font.PLAIN, 15));
         btnEmoji.setBorder(null);
         btnEmoji.setContentAreaFilled(false);
         btnEmoji.setCursor(new Cursor(Cursor.HAND_CURSOR));
@@ -422,7 +423,7 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         metaCol.add(lblDate);
         topInfo.add(metaCol, BorderLayout.SOUTH);
 
-        PillTextField txtSearchInChat = new PillTextField("Tìm trong cuộc trò chuyện", "⌕");
+        PillTextField txtSearchInChat = new PillTextField("Tìm trong cuộc trò chuyện", "🔍");
         txtSearchInChat.setPreferredSize(new Dimension(230, 34));
 
         JPanel topSection = new JPanel(new BorderLayout(0, 12));
@@ -443,7 +444,7 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         lblRightMemberCount.setForeground(UIUtils.TEXT_DARK);
 
         JLabel lblChevron = new JLabel("∨");
-        lblChevron.setFont(new Font("Segoe UI", Font.BOLD, 11));
+        lblChevron.setFont(UIUtils.fontForText(lblChevron.getText(), Font.BOLD, 11));
         lblChevron.setForeground(UIUtils.TEXT_MUTED);
 
         memberHeaderRow.add(lblRightMemberCount, BorderLayout.WEST);
@@ -467,7 +468,10 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         // Thanh đặc quyền Trưởng nhóm ở đáy sidebar phải
         leaderControlsPanel = new JPanel(new GridLayout(3, 1, 0, 6));
         leaderControlsPanel.setOpaque(false);
-        leaderControlsPanel.setBorder(BorderFactory.createTitledBorder("👑 Đặc Quyền Trưởng Nhóm"));
+        String leaderTitle = "👑 Đặc Quyền Trưởng Nhóm";
+        javax.swing.border.TitledBorder leaderBorder = BorderFactory.createTitledBorder(leaderTitle);
+        leaderBorder.setTitleFont(UIUtils.fontForText(leaderTitle, Font.BOLD, 12));
+        leaderControlsPanel.setBorder(leaderBorder);
 
         PillButton btnChangePin = new PillButton("🔑 Đổi Mã PIN Nhóm", PillButton.Style.SECONDARY);
         btnChangePin.addActionListener(e -> {
@@ -554,9 +558,11 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         }
 
         lblChatTitle.setText(groupName);
+        lblChatTitle.setFont(UIUtils.fontForText(groupName, Font.BOLD, 18));
         lblChatTitle.setForeground(UIUtils.TEXT_DARK);
             lblChatSubtitle.setText(Math.max(1, onlineUsers.size()) + " người đang hoạt động");
         lblRightGroupTitle.setText(groupName);
+        lblRightGroupTitle.setFont(UIUtils.fontForText(groupName, Font.BOLD, 17));
 
         // Xóa tin nhắn cũ trên màn hình và yêu cầu Server nạp lịch sử + danh sách thành viên nhóm
         messagesContainer.removeAll();
@@ -571,8 +577,9 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
     private void setReplyTarget(String sender, String snippet) {
         this.replyTargetSender = sender;
         this.replyTargetSnippet = snippet != null ? snippet.replace("\n", " ").replace("|", "/") : "";
-        String shortSnip = replyTargetSnippet.length() > 45 ? replyTargetSnippet.substring(0, 45) + "..." : replyTargetSnippet;
-        lblReplyPreview.setText("<html><b>↩ Đang trả lời @" + sender + ":</b> " + shortSnip + "</html>");
+        String shortSnip = UIUtils.shortPreview(replyTargetSnippet, 45);
+        lblReplyPreview.setText("<html><b>↩ Đang trả lời @" + UIUtils.escapeHtml(sender) + ":</b> "
+                + UIUtils.escapeHtml(shortSnip) + "</html>");
         replyPreviewBar.setVisible(true);
         txtChatInput.requestFocus();
     }
@@ -629,19 +636,25 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         });
     }
 
+    private void setUnicodeMenuFont(JMenuItem item) {
+        item.setFont(UIUtils.fontForText(item.getText(), item.getFont()));
+    }
+
     private void showAddGroupPopup(Component source) {
         JPopupMenu menu = new JPopupMenu();
 
         JMenuItem itemCreate = new JMenuItem("✨ Tạo Phòng / Nhóm Mới (Đặt Mã Nhóm)");
-        itemCreate.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        itemCreate.setFont(UIUtils.fontForText(itemCreate.getText(), Font.BOLD, 12));
         itemCreate.addActionListener(e -> new CreateGroupDialog(this, socketClient).setVisible(true));
         menu.add(itemCreate);
 
         JMenuItem itemJoin = new JMenuItem("🔑 Tham Gia Nhóm Bằng Mã");
+        itemJoin.setFont(UIUtils.fontForText(itemJoin.getText(), itemJoin.getFont()));
         itemJoin.addActionListener(e -> new JoinGroupDialog(this, socketClient, "").setVisible(true));
         menu.add(itemJoin);
 
         JMenuItem itemPrivate = new JMenuItem("💬 Bắt Đầu Chat Riêng 1-1 Với Người Dùng");
+        itemPrivate.setFont(UIUtils.fontForText(itemPrivate.getText(), itemPrivate.getFont()));
         itemPrivate.addActionListener(e -> {
             String target = JOptionPane.showInputDialog(this, "Nhập tên tài khoản muốn chat riêng:", "Chat 1-1", JOptionPane.QUESTION_MESSAGE);
             if (target != null && !target.trim().isEmpty()) {
@@ -659,9 +672,11 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         for (GroupItemPanel g : groupPanels) g.setSelected(false);
 
         lblChatTitle.setText("🔒 Chat riêng với: @" + target);
+        lblChatTitle.setFont(UIUtils.fontForText(lblChatTitle.getText(), Font.BOLD, 18));
         lblChatTitle.setForeground(UIUtils.TEXT_DARK);
         lblChatSubtitle.setText("Cuộc trò chuyện bảo mật 1-1");
         lblRightGroupTitle.setText("@" + target);
+        lblRightGroupTitle.setFont(UIUtils.fontForText(lblRightGroupTitle.getText(), Font.BOLD, 17));
 
         messagesContainer.removeAll();
         messagesContainer.revalidate();
@@ -729,6 +744,7 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         JPopupMenu menu = new JPopupMenu();
 
         JMenuItem itemMsg = new JMenuItem("💬 Nhắn tin riêng với @" + target.getUsername());
+        setUnicodeMenuFont(itemMsg);
         itemMsg.addActionListener(e -> switchToPrivateChat(target.getUsername()));
         menu.add(itemMsg);
 
@@ -737,16 +753,19 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
             menu.addSeparator();
             if (isGrpMuted) {
                 JMenuItem itemUnmuteGrp = new JMenuItem("🔊 Mở chặn nhắn tin trong nhóm [" + activeRoom + "]");
+                setUnicodeMenuFont(itemUnmuteGrp);
                 itemUnmuteGrp.addActionListener(e -> socketClient.sendGroupCommand(Protocol.GACT_UNMUTE, activeRoom, target.getUsername()));
                 menu.add(itemUnmuteGrp);
             } else {
                 JMenuItem itemMuteGrp = new JMenuItem("🔇 Chặn @" + target.getUsername() + " nhắn tin trong nhóm");
+                setUnicodeMenuFont(itemMuteGrp);
                 itemMuteGrp.addActionListener(e -> socketClient.sendGroupCommand(Protocol.GACT_MUTE, activeRoom, target.getUsername()));
                 menu.add(itemMuteGrp);
             }
 
             if (!Protocol.DEFAULT_GROUP.equalsIgnoreCase(activeRoom)) {
                 JMenuItem itemKickGrp = new JMenuItem("👢 Kick @" + target.getUsername() + " khỏi nhóm [" + activeRoom + "]");
+                setUnicodeMenuFont(itemKickGrp);
                 itemKickGrp.setForeground(UIUtils.BADGE_RED);
                 itemKickGrp.addActionListener(e -> socketClient.sendGroupCommand(Protocol.GACT_KICK, activeRoom, target.getUsername()));
                 menu.add(itemKickGrp);
@@ -757,15 +776,18 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
             menu.addSeparator();
 
             JMenuItem itemKick = new JMenuItem("👢 [ADMIN] Kick @" + target.getUsername() + " khỏi Server");
+            setUnicodeMenuFont(itemKick);
             itemKick.addActionListener(e -> socketClient.sendAdminCommand(Protocol.ACT_KICK, target.getUsername(), "Bị Admin đuổi"));
             menu.add(itemKick);
 
             if (target.isMuted()) {
                 JMenuItem itemUnmute = new JMenuItem("🔊 [ADMIN] Mở cấm chat toàn hệ thống");
+                setUnicodeMenuFont(itemUnmute);
                 itemUnmute.addActionListener(e -> socketClient.sendAdminCommand(Protocol.ACT_UNMUTE, target.getUsername(), ""));
                 menu.add(itemUnmute);
             } else {
                 JMenu menuMute = new JMenu("🔇 [ADMIN] Cấm chat toàn hệ thống");
+                setUnicodeMenuFont(menuMute);
                 JMenuItem m5 = new JMenuItem("5 phút");
                 m5.addActionListener(e -> socketClient.sendAdminCommand(Protocol.ACT_MUTE, target.getUsername(), "5"));
                 JMenuItem mForever = new JMenuItem("Vô thời hạn");
@@ -776,6 +798,7 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
             }
 
             JMenuItem itemBan = new JMenuItem("🔒 [ADMIN] Khóa tài khoản (BAN)");
+            setUnicodeMenuFont(itemBan);
             itemBan.setForeground(UIUtils.BADGE_RED);
             itemBan.addActionListener(e -> socketClient.sendAdminCommand(Protocol.ACT_BAN, target.getUsername(), "Vi phạm quy tắc"));
             menu.add(itemBan);
@@ -795,12 +818,14 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
         JPopupMenu menu = new JPopupMenu();
 
         JMenuItem itemPass = new JMenuItem("🔑 Đổi mật khẩu");
+        setUnicodeMenuFont(itemPass);
         itemPass.addActionListener(e -> new ChangePasswordDialog(this, socketClient).setVisible(true));
         menu.add(itemPass);
 
         if (Protocol.ROLE_ADMIN.equalsIgnoreCase(currentRole)) {
             menu.addSeparator();
             JMenuItem itemAlert = new JMenuItem("📢 Phát thông báo Admin");
+            setUnicodeMenuFont(itemAlert);
             itemAlert.addActionListener(e -> {
                 String msg = JOptionPane.showInputDialog(this, "Nội dung thông báo toàn phòng:", "Thông Báo Admin", JOptionPane.QUESTION_MESSAGE);
                 if (msg != null && !msg.trim().isEmpty()) {
@@ -810,12 +835,14 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
             menu.add(itemAlert);
 
             JMenuItem itemClear = new JMenuItem("🧹 Xóa sạch lịch sử");
+            setUnicodeMenuFont(itemClear);
             itemClear.addActionListener(e -> socketClient.sendAdminCommand(Protocol.ACT_CLEAR_HISTORY, "", ""));
             menu.add(itemClear);
         }
 
         menu.addSeparator();
         JMenuItem itemLogout = new JMenuItem("🚪 Đăng xuất");
+        setUnicodeMenuFont(itemLogout);
         itemLogout.addActionListener(e -> doLogout());
         menu.add(itemLogout);
 
@@ -823,9 +850,15 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
     }
 
     private void showEmojiPicker() {
+        JPopupMenu pickerPopup = createEmojiPicker(txtChatInput, this::sendFormattedContent);
+        Dimension size = pickerPopup.getPreferredSize();
+        pickerPopup.show(btnSend, btnSend.getWidth() - size.width, -size.height - 6);
+    }
+
+    static JPopupMenu createEmojiPicker(JTextField input, Consumer<String> send) {
         JPopupMenu pickerPopup = new JPopupMenu();
         JTabbedPane tabs = new JTabbedPane();
-        tabs.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        tabs.setFont(UIUtils.emojiFont(Font.BOLD, 12));
 
         // Tab 1: 30 Emoji biểu cảm
         String[] emojis = {
@@ -841,14 +874,14 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
 
         for (String emo : emojis) {
             JButton btn = new JButton(emo);
-            btn.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 18));
+            btn.setFont(UIUtils.emojiFont(Font.PLAIN, 18));
             btn.setContentAreaFilled(false);
             btn.setBorder(null);
             btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
             btn.addActionListener(e -> {
-                txtChatInput.setText(txtChatInput.getText() + emo);
+                input.replaceSelection(emo);
                 pickerPopup.setVisible(false);
-                txtChatInput.requestFocus();
+                input.requestFocusInWindow();
             });
             emojiGrid.add(btn);
         }
@@ -856,42 +889,26 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
 
         // Tab 2: Sticker Hoạt Hình Messenger (Pusheen Cat)
         String[][] pusheenStickers = {
-                {"web/stickers/pusheen/144884739019126.gif", "Chào bạn"},
-                {"web/stickers/pusheen/144884755685791.gif", "Thả tim"},
-                {"web/stickers/pusheen/144884765685790.gif", "Nhảy múa"},
-                {"web/stickers/pusheen/144884775685789.gif", "Cười tít"},
-                {"web/stickers/pusheen/144884792352454.gif", "Làm việc"},
-                {"web/stickers/pusheen/144884815685785.gif", "Ngủ khò"},
-                {"web/stickers/pusheen/144884825685784.gif", "Thả like"},
-                {"web/stickers/pusheen/144884835685783.gif", "Bắn tim"},
-                {"web/stickers/pusheen/144884852352448.gif", "Khóc hu hu"},
-                {"web/stickers/pusheen/144884879019112.gif", "Thùng giấy"},
-                {"web/stickers/pusheen/144884895685777.gif", "Trà sữa"},
-                {"web/stickers/pusheen/144884905685776.gif", "Cực ngầu"}
+                {"/stickers/pusheen/144884739019126.gif", "Chào bạn"},
+                {"/stickers/pusheen/144884755685791.gif", "Thả tim"},
+                {"/stickers/pusheen/144884765685790.gif", "Nhảy múa"},
+                {"/stickers/pusheen/144884775685789.gif", "Cười tít"},
+                {"/stickers/pusheen/144884792352454.gif", "Làm việc"},
+                {"/stickers/pusheen/144884815685785.gif", "Ngủ khò"},
+                {"/stickers/pusheen/144884825685784.gif", "Thả like"},
+                {"/stickers/pusheen/144884835685783.gif", "Bắn tim"},
+                {"/stickers/pusheen/144884852352448.gif", "Khóc hu hu"},
+                {"/stickers/pusheen/144884879019112.gif", "Thùng giấy"},
+                {"/stickers/pusheen/144884895685777.gif", "Trà sữa"},
+                {"/stickers/pusheen/144884905685776.gif", "Cực ngầu"}
         };
         JPanel pusheenGrid = new JPanel(new GridLayout(3, 4, 6, 6));
         pusheenGrid.setBackground(Color.WHITE);
         pusheenGrid.setBorder(new EmptyBorder(8, 8, 8, 8));
 
         for (String[] st : pusheenStickers) {
-            ImageIcon icon = null;
-            try {
-                File f = new File(st[0]);
-                if (f.exists()) {
-                    icon = new ImageIcon(f.getAbsolutePath());
-                } else {
-                    File f2 = new File("client/" + st[0].replace("web/", ""));
-                    if (f2.exists()) icon = new ImageIcon(f2.getAbsolutePath());
-                }
-            } catch (Exception ignored) {}
-
-            JButton sBtn;
-            if (icon != null && icon.getIconWidth() > 0) {
-                Image scaled = icon.getImage().getScaledInstance(38, 38, Image.SCALE_SMOOTH);
-                sBtn = new JButton(new ImageIcon(scaled));
-            } else {
-                sBtn = new JButton(st[1]);
-            }
+            ImageIcon icon = StickerImages.thumbnail(StickerImages.load(st[0]), 46);
+            JButton sBtn = icon != null ? new JButton(icon) : new JButton(st[1]);
             sBtn.setToolTipText(st[1]);
             sBtn.setBackground(new Color(248, 250, 252));
             sBtn.setFocusPainted(false);
@@ -899,9 +916,9 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
             sBtn.setPreferredSize(new Dimension(58, 52));
             sBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
             sBtn.addActionListener(e -> {
-                sendFormattedContent("[[STICKER|" + st[0] + "|" + st[1] + "]]");
+                send.accept("[[STICKER|" + st[0] + "|" + st[1] + "]]");
                 pickerPopup.setVisible(false);
-                txtChatInput.requestFocus();
+                input.requestFocusInWindow();
             });
             pusheenGrid.add(sBtn);
         }
@@ -920,22 +937,24 @@ public class ChatRoomFrame extends JFrame implements ChatEventListener {
 
         for (String[] st : stickers) {
             JButton sBtn = new JButton("<html><center><span style='font-size:18px'>" + st[0] + "</span><br><span style='font-size:9px'>" + st[1] + "</span></center></html>");
+            sBtn.setFont(UIUtils.emojiFont(Font.PLAIN, 12));
             sBtn.setBackground(new Color(240, 249, 255));
             sBtn.setFocusPainted(false);
             sBtn.setBorder(BorderFactory.createLineBorder(new Color(191, 219, 254), 1));
-            sBtn.setPreferredSize(new Dimension(64, 52));
+            Dimension caption = sBtn.getPreferredSize();
+            sBtn.setPreferredSize(new Dimension(Math.max(74, caption.width + 8), Math.max(54, caption.height + 6)));
             sBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
             sBtn.addActionListener(e -> {
-                sendFormattedContent("[[STICKER|" + st[0] + "|" + st[1] + "]]");
+                send.accept("[[STICKER|" + st[0] + "|" + st[1] + "]]");
                 pickerPopup.setVisible(false);
-                txtChatInput.requestFocus();
+                input.requestFocusInWindow();
             });
             stickerGrid.add(sBtn);
         }
         tabs.addTab("✨ Cảm xúc", stickerGrid);
 
         pickerPopup.add(tabs);
-        pickerPopup.show(btnSend, -280, -270);
+        return pickerPopup;
     }
 
     private void sendFileAttachment() {

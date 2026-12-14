@@ -126,7 +126,7 @@ public class ServerGUI extends JFrame implements ServerEventListener {
         leftCol.setOpaque(false);
 
         JLabel lblTitle = new JLabel("⚡ Host Server Control:");
-        lblTitle.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        lblTitle.setFont(UIUtils.fontForText(lblTitle.getText(), Font.BOLD, 14));
         lblTitle.setForeground(UIUtils.TEXT_DARK);
         leftCol.add(lblTitle);
 
@@ -165,7 +165,7 @@ public class ServerGUI extends JFrame implements ServerEventListener {
             lanIp = java.net.InetAddress.getLocalHost().getHostAddress();
         } catch (Exception ignored) {}
         JLabel lblLan = new JLabel("🌐 IP Mạng LAN: " + lanIp + "  (Cho máy khác kết nối)");
-        lblLan.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        lblLan.setFont(UIUtils.fontForText(lblLan.getText(), Font.BOLD, 13));
         lblLan.setForeground(new Color(37, 117, 252));
         card.add(lblLan, BorderLayout.EAST);
 
@@ -223,7 +223,7 @@ public class ServerGUI extends JFrame implements ServerEventListener {
         iconWrap.setPreferredSize(new Dimension(38, 38));
 
         JLabel lblIcon = new JLabel(icon);
-        lblIcon.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 18));
+        lblIcon.setFont(UIUtils.emojiFont(Font.PLAIN, 18));
         lblIcon.setForeground(iconColor);
         iconWrap.add(lblIcon);
         card.add(iconWrap, BorderLayout.WEST);
@@ -265,7 +265,7 @@ public class ServerGUI extends JFrame implements ServerEventListener {
         card.setBorder(new EmptyBorder(12, 14, 12, 14));
 
         JLabel lblHeader = new JLabel("👥 Danh Sách Client Kết Nối (Real-Time)");
-        lblHeader.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        lblHeader.setFont(UIUtils.fontForText(lblHeader.getText(), Font.BOLD, 14));
         lblHeader.setForeground(UIUtils.TEXT_DARK);
         card.add(lblHeader, BorderLayout.NORTH);
 
@@ -326,11 +326,11 @@ public class ServerGUI extends JFrame implements ServerEventListener {
         JPanel headerRow = new JPanel(new BorderLayout());
         headerRow.setOpaque(false);
         JLabel lblHeader = new JLabel("💻 Nhật Ký Máy Chủ (Server Activity Terminal)");
-        lblHeader.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        lblHeader.setFont(UIUtils.fontForText(lblHeader.getText(), Font.BOLD, 14));
         lblHeader.setForeground(UIUtils.TEXT_DARK);
 
         JButton btnClear = new JButton("🧹 Xóa Log");
-        btnClear.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        btnClear.setFont(UIUtils.fontForText(btnClear.getText(), Font.PLAIN, 11));
         btnClear.setBorder(null);
         btnClear.setContentAreaFilled(false);
         btnClear.setCursor(new Cursor(Cursor.HAND_CURSOR));
@@ -375,7 +375,7 @@ public class ServerGUI extends JFrame implements ServerEventListener {
         bar.setBorder(new EmptyBorder(8, 16, 8, 16));
 
         JLabel lblTag = new JLabel("📢 Phát thông báo Host:");
-        lblTag.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        lblTag.setFont(UIUtils.fontForText(lblTag.getText(), Font.BOLD, 13));
         lblTag.setForeground(UIUtils.TEXT_DARK);
         bar.add(lblTag, BorderLayout.WEST);
 

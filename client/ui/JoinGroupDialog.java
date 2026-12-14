@@ -52,7 +52,7 @@ public class JoinGroupDialog extends JDialog {
                 ? "🔐 Nhập Mã Nhóm: [" + groupName + "]"
                 : "🔑 Tham Gia Nhóm Bằng Mã Định Danh";
         JLabel lblTitle = new JLabel(titleText, JLabel.CENTER);
-        lblTitle.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        lblTitle.setFont(UIUtils.fontForText(titleText, Font.BOLD, 15));
         lblTitle.setForeground(UIUtils.TEXT_DARK);
         formCard.add(lblTitle);
 

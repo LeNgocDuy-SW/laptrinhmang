@@ -112,12 +112,13 @@ public class PillButton extends JButton {
         }
 
         // Vẽ nội dung text
-        FontMetrics fm = g2.getFontMetrics(getFont());
+        Font textFont = UIUtils.fontForText(getText(), getFont());
+        FontMetrics fm = g2.getFontMetrics(textFont);
         int tx = (w - fm.stringWidth(getText())) / 2;
         int ty = ((h - fm.getHeight()) / 2) + fm.getAscent();
 
         g2.setColor(getForeground());
-        g2.setFont(getFont());
+        g2.setFont(textFont);
         g2.drawString(getText(), tx, ty);
 
         g2.dispose();

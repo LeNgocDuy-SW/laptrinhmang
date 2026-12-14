@@ -46,10 +46,10 @@ public class AvatarPanel extends JComponent {
         g2.fill(new Ellipse2D.Float(0, 0, d, d));
 
         // 2. Vẽ chữ cái đại diện (Initial)
-        String initial = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase();
+        String initial = UIUtils.firstCodePoint(name).toUpperCase();
         g2.setColor(Color.WHITE);
         int fontSize = Math.max(11, size / 2);
-        g2.setFont(new Font("Segoe UI", Font.BOLD, fontSize));
+        g2.setFont(UIUtils.fontForText(initial, Font.BOLD, fontSize));
 
         FontMetrics fm = g2.getFontMetrics();
         int tx = (d - fm.stringWidth(initial)) / 2;

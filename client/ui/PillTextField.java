@@ -19,7 +19,7 @@ public class PillTextField extends JTextField {
         this.placeholder = placeholder;
         this.iconText = iconText;
         setOpaque(false);
-        setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        setFont(UIUtils.emojiFont(Font.PLAIN, 13));
         setForeground(UIUtils.TEXT_DARK);
         setCaretColor(UIUtils.PRIMARY_BLUE);
 
@@ -66,7 +66,7 @@ public class PillTextField extends JTextField {
 
         // Vẽ Icon nếu có
         if (iconText != null && !iconText.isEmpty()) {
-            g2.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 12));
+            g2.setFont(UIUtils.emojiFont(Font.PLAIN, 12));
             g2.setColor(UIUtils.TEXT_MUTED);
             FontMetrics fm = g2.getFontMetrics();
             int iy = ((h - fm.getHeight()) / 2) + fm.getAscent();

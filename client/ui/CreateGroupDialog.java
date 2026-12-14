@@ -48,7 +48,7 @@ public class CreateGroupDialog extends JDialog {
         formCard.setBorder(new EmptyBorder(16, 20, 16, 20));
 
         JLabel lblTitle = new JLabel("✨ Tạo Phòng / Nhóm Mới", JLabel.CENTER);
-        lblTitle.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        lblTitle.setFont(UIUtils.fontForText(lblTitle.getText(), Font.BOLD, 16));
         lblTitle.setForeground(UIUtils.TEXT_DARK);
         formCard.add(lblTitle);
 

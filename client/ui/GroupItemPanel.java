@@ -101,8 +101,8 @@ public class GroupItemPanel extends JPanel {
 
         // Initial
         g2.setColor(Color.WHITE);
-        g2.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        String init = groupName.isEmpty() ? "?" : groupName.substring(0, 1).toUpperCase();
+        String init = UIUtils.firstCodePoint(groupName).toUpperCase();
+        g2.setFont(UIUtils.fontForText(init, Font.BOLD, 16));
         FontMetrics fm = g2.getFontMetrics();
         int tx = avX + (avSize - fm.stringWidth(init)) / 2;
         int ty = avY + ((avSize - fm.getHeight()) / 2) + fm.getAscent();
@@ -112,21 +112,22 @@ public class GroupItemPanel extends JPanel {
         int textX = avX + avSize + 12;
         if (badgeCount > 0) {
             g2.setColor(new Color(15, 23, 42)); // Đậm hơn
-            g2.setFont(new Font("Segoe UI", Font.BOLD, 13));
+            g2.setFont(UIUtils.fontForText(groupName, Font.BOLD, 13));
         } else {
             g2.setColor(UIUtils.TEXT_DARK);
-            g2.setFont(new Font("Segoe UI", Font.BOLD, 13));
+            g2.setFont(UIUtils.fontForText(groupName, Font.BOLD, 13));
         }
         g2.drawString(groupName, textX, avY + 18);
 
         // Subtitle
         if (badgeCount > 0) {
             g2.setColor(new Color(225, 29, 72)); // Đỏ nổi bật
-            g2.setFont(new Font("Segoe UI", Font.BOLD, 11));
-            g2.drawString("💬 " + badgeCount + " tin nhắn mới", textX, avY + 34);
+            String unreadText = "💬 " + badgeCount + " tin nhắn mới";
+            g2.setFont(UIUtils.fontForText(unreadText, Font.BOLD, 11));
+            g2.drawString(unreadText, textX, avY + 34);
         } else {
             g2.setColor(UIUtils.TEXT_MUTED);
-            g2.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+            g2.setFont(UIUtils.fontForText(subtitle, Font.PLAIN, 11));
             g2.drawString(subtitle, textX, avY + 34);
         }
 
